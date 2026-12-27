@@ -31,6 +31,8 @@ import ev3d as E3D
 import kaptan3d as K3
 import ses as SES
 import ag, threading
+import guncel
+from surum import SURUM
 from sehirler import TURKIYE, SEHIR, KARLI, KIYI, ISIMLER, SOZLER, ILCE, deniz, km, saat, seferler
 
 W, H = 1100, 640
@@ -62,6 +64,7 @@ screen = pygame.Surface((W, H), pygame.SRCALPHA)      # 3D'nin üstüne binen ar
 R = E3.Renderer(W, H)
 clock = pygame.time.Clock()
 
+ANDROID = False
 BASE = os.path.dirname(os.path.abspath(sys.executable if getattr(sys, "frozen", False) else __file__))
 SAVE = os.path.join(BASE, "velanya_kayit.json")
 
@@ -6196,6 +6199,110 @@ HELP = ("FARE: etrafa bak       W A S D: yürü, araba sür       SHIFT: koş   
         "T veya sol tık: telefon       M: harita       O: şehirden çık       F11: tam ekran       ESC: menü")
 
 
+GUN = guncel.Guncel(os.path.dirname(SAVE))
+
+
+class GuncelUI:
+    """Güncelleme ekranı: sürümler, yenilikler, indirme çubuğu, tek büyük düğme."""
+
+    def __init__(self, back=None):
+        self.back, self.t = back, 0.
+        GuncelUI.gordu = True
+        self.rect = pygame.Rect(W // 2 - 300, H // 2 - 215, 600, 430)
+        if GUN.durum in ("bos", "guncel", "hata"):
+            GUN.bak()
+
+    def dugme(self):
+        """(yazı, iş) ya da None"""
+        return {"guncel": ("Tekrar bak", GUN.bak), "yeni": ("Güncelle", GUN.indir), "iniyor": ("Vazgeç", GUN.vazgec),
+                "hazir": ("Kur", self.kur), "hata": ("Tekrar dene", self.tekrar)}.get(GUN.durum)
+
+    def tekrar(self):
+        (GUN.indir if GUN.yeni > SURUM else GUN.bak)()
+
+    def kur(self):
+        if not isinstance(scene, Title):
+            save_game(True)
+        if GUN.kur():
+            GUN.yeniden()
+            quit_game()
+
+    def but(self):
+        return pygame.Rect(self.rect.centerx - 150, self.rect.bottom - 80, 300, 58)
+
+    def close(self):
+        set_ui(self.back() if self.back else None)
+
+    def event(self, e):
+        d = self.dugme()
+        if e.type == pygame.KEYDOWN:
+            if e.key == pygame.K_ESCAPE:
+                self.close()
+            elif d and e.key in (pygame.K_RETURN, pygame.K_e, pygame.K_SPACE) and GUN.durum != "iniyor":
+                d[1]()
+        elif e.type == pygame.MOUSEBUTTONDOWN and e.button == 1:
+            if d and self.but().collidepoint(e.pos):
+                play("ok")
+                d[1]()
+            elif not self.rect.inflate(30, 60).collidepoint(e.pos):
+                self.close()
+
+    def update(self, dt):
+        self.t += dt
+        self.rect.center = W // 2, H // 2
+        if self.eski == "iniyor" and GUN.durum == "hazir":   # indi: kurulum kendiliğinden açılır
+            self.eski = "hazir"
+            return self.kur()
+        self.eski = GUN.durum
+
+    eski = ""
+    gordu = False                                            # bu açılışta görüldü mü
+
+    def draw(self, s):
+        r, d = self.rect, GUN.durum
+        panel(s, r, border=GOLD, alpha=245)
+        text(s, "Güncelleme", (r.x + 28, r.y + 20), 30, GOLD, True)
+        text(s, "Sendeki sürüm", (r.x + 28, r.y + 74), 17, (205, 210, 225))
+        text(s, "1.0.%d" % SURUM, (r.x + 28, r.y + 96), 26, WHITE, True)
+        if GUN.yeni:
+            text(s, "En yeni sürüm", (r.x + 310, r.y + 74), 17, (205, 210, 225))
+            text(s, "1.0.%d" % GUN.yeni, (r.x + 310, r.y + 96), 26, GREEN if GUN.yeni > SURUM else WHITE, True)
+        y, msg, c = r.y + 148, "", WHITE
+        if d in ("bos", "bakiyor"):
+            msg = "Yeni sürüm var mı diye bakıyorum" + "." * (1 + int(self.t * 2) % 3)
+        elif d == "guncel":
+            msg, c = "Oyunun güncel, yapacak bir şey yok.", GREEN
+        elif d == "hata":
+            msg, c = GUN.mesaj, (255, 170, 120)
+        elif d == "yeni":
+            msg = "Yeni sürüm var!" + (" (%d MB)" % round(GUN.boy / 1e6) if GUN.boy else "") + ("\nYenilikler: " + GUN.notlar if GUN.notlar else "")
+        elif d == "hazir":
+            msg = "İndi. Kur'a bas, açılan pencerede Güncelle'ye bas.\nAndroid izin isterse \"Bu kaynağa izin ver\"i aç ve geri gel. Kayıtlı oyunun silinmez." if ANDROID else "İndi. Kur'a basınca oyun kapanıp yeni sürümle açılır."
+        elif d == "iniyor":
+            msg = "İnternet kesildi, gelince kaldığı yerden sürecek" + "." * (1 + int(self.t * 2) % 3) if GUN.bekle else "İndiriliyor, bu ekranı kapatsan da sürer."
+        for n, l in enumerate(wrap(msg, 18, r.w - 56)[:6]):
+            text(s, l, (r.x + 28, y + n * 26), 18, c)
+        if d == "iniyor":
+            k = clamp(GUN.inen / GUN.toplam, 0, 1) if GUN.toplam else 0
+            b = pygame.Rect(r.x + 28, r.y + 210, r.w - 56, 30)
+            pygame.draw.rect(s, (44, 51, 78), b, border_radius=10)
+            if k > .02:
+                pygame.draw.rect(s, GREEN, (b.x, b.y, int(b.w * k), b.h), border_radius=10)
+            text(s, "%%%d" % (k * 100) if GUN.toplam else "...", b.center, 18, WHITE, True, center=True)
+            text(s, "%.1f / %.1f MB" % (GUN.inen / 1e6, GUN.toplam / 1e6) if GUN.toplam else "%.1f MB" % (GUN.inen / 1e6), (b.x, b.bottom + 8), 17, (205, 210, 225))
+            if GUN.hiz and not GUN.bekle:
+                text(s, "%.1f MB/sn" % (GUN.hiz / 1e6), (b.right, b.bottom + 8), 17, (205, 210, 225), right=True)
+        q = self.dugme()
+        if q:
+            b = self.but()
+            pygame.draw.rect(s, (150, 60, 60) if d == "iniyor" else (45, 130, 75) if d in ("yeni", "hazir") else (74, 88, 135), b, border_radius=14)
+            text(s, q[0], b.center, 24, WHITE, True, center=True)
+
+
+def yeni_var():
+    return GUN.durum in ("yeni", "hazir", "iniyor")
+
+
 class Title:
     def __init__(self):
         self.t = 0.
@@ -6208,8 +6315,8 @@ class Title:
         o = [("Yeni oyun", self.new), ("Çok oyunculu", mp_menu)]
         if os.path.exists(SAVE):
             o.insert(0, ("Devam et", self.cont))
-        o.append(("Çıkış", quit_game))
-        return [(n, f, pygame.Rect(W // 2 - 130, 300 + i * 58, 260, 48)) for i, (n, f) in enumerate(o)]
+        o += [("Güncelleme" + (" (yeni!)" if yeni_var() else ""), lambda: set_ui(GuncelUI())), ("Çıkış", quit_game)]
+        return [(n, f, pygame.Rect(W // 2 - 130, 244 + i * 58, 260, 48)) for i, (n, f) in enumerate(o)]
 
     def new(self):
         def grid(tr):
@@ -6247,6 +6354,8 @@ class Title:
             self.buttons()[0][1]()
 
     def update(self, dt):
+        if GUN.durum == "hazir" and not GuncelUI.gordu:      # inmiş ama kurulmamış (Android izin verince oyunu kapatır)
+            set_ui(GuncelUI())
         self.t += dt
         c = self.c
         c.t += dt
@@ -6337,7 +6446,7 @@ def pause_menu():
     def sv():
         save_game()
 
-    set_ui(Menu("Duraklatıldı", [("Devam et", None), ("Kaydet", sv), ("Çok oyunculu", mp_menu, ("%d kişi" % (len(NET.players) + 1)) if NET.on else ">"), ("Ayarlar", settings_menu, ">"), ("Ana menü (kaydetmeden)", title), ("Kaydet ve çık", lambda: (save_game(True), quit_game())), ("Kaydetmeden çık", quit_game)],
+    set_ui(Menu("Duraklatıldı", [("Devam et", None), ("Kaydet", sv), ("Çok oyunculu", mp_menu, ("%d kişi" % (len(NET.players) + 1)) if NET.on else ">"), ("Ayarlar", settings_menu, ">"), ("Güncelleme", lambda: set_ui(GuncelUI(lambda: (pause_menu(), ui)[1])), "Yeni sürüm var!" if yeni_var() else ">"), ("Ana menü (kaydetmeden)", title), ("Kaydet ve çık", lambda: (save_game(True), quit_game())), ("Kaydetmeden çık", quit_game)],
                 HELP.replace("       ", "\n")))
 
 
@@ -6493,6 +6602,7 @@ def main():
     loading()
     SES.start()
     scene = Title()
+    GUN.bak()
     while running:
         frame(min(clock.tick(60) / 1000, .05))
         pygame.display.flip()

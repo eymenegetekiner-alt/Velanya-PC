@@ -3,7 +3,7 @@ name: Paketler
 on:
   push:
     branches: [main, deneme]
-    paths-ignore: [README.md, paket/kurulum.iss, .github/workflows/kurulum.yml]
+    paths-ignore: [README.md, paket/kurulum.iss, "paket/dmg*", .github/workflows/kurulum.yml]
 permissions:
   contents: write
 jobs:

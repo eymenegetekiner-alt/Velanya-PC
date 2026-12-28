@@ -5,8 +5,8 @@
 ## İndir (Python kurmak gerekmez)
 | Bilgisayar | Dosya |
 |---|---|
-| Windows 10/11 | [VelanyaCraft.exe](https://github.com/eymenegetekiner-alt/Velanya-PC/releases/latest/download/VelanyaCraft.exe) |
-| Mac (M serisi ve Intel) | [.dmg](https://github.com/eymenegetekiner-alt/Velanya-PC/releases/latest/download/VelanyaCraft-Mac.dmg) ya da [.zip](https://github.com/eymenegetekiner-alt/Velanya-PC/releases/latest/download/VelanyaCraft-Mac.zip) |
+| Windows 10/11 | [Setup.exe](https://github.com/eymenegetekiner-alt/Velanya-PC/releases/latest/download/VelanyaCraft-Setup.exe) (kurulumlu) ya da [VelanyaCraft.exe](https://github.com/eymenegetekiner-alt/Velanya-PC/releases/latest/download/VelanyaCraft.exe) (kurulumsuz) |
+| Mac (M serisi ve Intel) | [.dmg](https://github.com/eymenegetekiner-alt/Velanya-PC/releases/latest/download/VelanyaCraft-Mac.dmg) (sürükle bırak), [.pkg](https://github.com/eymenegetekiner-alt/Velanya-PC/releases/latest/download/VelanyaCraft-Mac.pkg) (sihirbaz) ya da [.zip](https://github.com/eymenegetekiner-alt/Velanya-PC/releases/latest/download/VelanyaCraft-Mac.zip) |
 | Ubuntu, Pardus (klavyeli) | [.deb](https://github.com/eymenegetekiner-alt/Velanya-PC/releases/latest/download/VelanyaCraft-Ubuntu.deb) ya da [AppImage](https://github.com/eymenegetekiner-alt/Velanya-PC/releases/latest/download/VelanyaCraft-Ubuntu.AppImage) |
 | Pardus ETAP akıllı tahta (dokunmatik) | [.deb](https://github.com/eymenegetekiner-alt/Velanya-PC/releases/latest/download/VelanyaCraft-ETAP.deb) ya da [AppImage](https://github.com/eymenegetekiner-alt/Velanya-PC/releases/latest/download/VelanyaCraft-ETAP.AppImage) |
 | Android | [Velanya.apk](https://github.com/eymenegetekiner-alt/Velanya/releases/latest/download/Velanya.apk) |

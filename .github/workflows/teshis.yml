@@ -3,7 +3,7 @@ on: {push: {branches: [teshis]}}
 permissions: {contents: write}
 jobs:
   lin:
-    strategy: {fail-fast: false, matrix: {im: ["debian:11", "debian:12", "ubuntu:22.04"]}}
+    strategy: {fail-fast: false, matrix: {im: ["debian:12"]}}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -19,9 +19,26 @@ jobs:
           Y
           ln -s ../fonts ../ses.pak ../cacert.pem /o/dokunmatik/
           export HOME=/tmp
-          xvfb-run -a -s "-screen 0 1280x720x24" bash /d.sh gles dokunmatik
-          LP_NUM_THREADS=0 xvfb-run -a -s "-screen 0 1280x720x24" bash /d.sh tek dokunmatik
-          xvfb-run -a -s "-screen 0 1280x720x24" bash /d.sh pc .
+          cp /o/dokunmatik/motor3d.py /tmp/m.py
+          /v/bin/python - <<'Z'
+          p = "/o/dokunmatik/motor3d.py"; s = open(p).read()
+          i = s.index("\ndef texture(")
+          s = s[:i] + """
+          import ctypes as _c, traceback as _t, time as _z
+          _fin = _c.CDLL("libGLESv2.so.2").glFinish
+          _da = glDrawArrays
+          def glDrawArrays(m, a, n):
+              q = _t.extract_stack(limit=5)
+              print(int(_z.time()) % 1000, m, a, n, " < ".join("%s:%d" % (f.name, f.lineno) for f in reversed(q[:-1])), flush=True)
+              _da(m, a, n)
+              _fin()
+          """.replace("\n          ", "\n") + s[i:]
+          open(p, "w").write(s)
+          Z
+          (cd /tmp; apt-get install -y -q gdb >/dev/null 2>&1)
+          sed -i 's/^for i in 1 2/for i in 1 2 3/; s/^top/gdb -p $(pgrep -f runpy | head -1) -batch -ex "thread apply all bt 12" > \/o\/goruntu\/gdb.txt 2>\&1; top/' /d.sh
+          xvfb-run -a -s "-screen 0 1280x720x24" bash /d.sh iz dokunmatik
+          tail -c 20000 /o/goruntu/iz.txt > /o/goruntu/iz_son.txt; wc -l /o/goruntu/iz.txt; rm /o/goruntu/iz.txt
           X
           docker run --rm --privileged -v "$PWD:/o" ${{ matrix.im }} bash /o/k.sh || true
           sudo chown -R $USER .

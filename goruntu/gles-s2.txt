@@ -1,0 +1,24 @@
+Process 3310: /v/bin/python -c import sys; sys.frozen=True; sys.path.insert(0,'.'); import runpy; runpy.run_path('main.py', run_name='__main__')
+Python v3.10.12 (/usr/bin/python3.10)
+
+Thread 3310 (idle): "MainThread"
+    overlay (motor3d.py:1900)
+    frame (main.py:6803)
+    main (main.py:6814)
+    <module> (main.py:6843)
+    _run_code (runpy.py:86)
+    _run_module_code (runpy.py:96)
+    run_path (runpy.py:289)
+    <module> (<string>:1)
+top - 13:32:58 up 1 min,  0 users,  load average: 2.02, 0.65, 0.23
+Tasks:   7 total,   1 running,   6 sleeping,   0 stopped,   0 zombie
+%Cpu(s):100.0 us,  0.0 sy,  0.0 ni,  0.0 id,  0.0 wa,  0.0 hi,  0.0 si,  0.0 st
+MiB Mem :  15983.0 total,  12424.7 free,   1190.8 used,   2367.6 buff/cache
+MiB Swap:   3072.0 total,   3072.0 free,      0.0 used.  14421.0 avail Mem 
+
+    PID USER      PR  NI    VIRT    RES    SHR S  %CPU  %MEM     TIME+ COMMAND
+   3310 root      20   0 1281136 312576  92336 S 400.0   1.9   1:38.27 python
+      1 root      20   0    4372   3140   2888 S   0.0   0.0   0:00.02 bash
+   3296 root      20   0    2900   1928   1804 S   0.0   0.0   0:00.00 xvfb-run
+   3306 root      20   0  212748  75068  57096 S   0.0   0.5   0:00.05 Xvfb
+   3309 root      20   0    4372   3188   2924 S   0.0   0.0   0:00.00 bash

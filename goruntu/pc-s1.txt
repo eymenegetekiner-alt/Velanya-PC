@@ -1,0 +1,10 @@
+Process 3349: /v/bin/python -c import sys; sys.frozen=True; sys.path.insert(0,'.'); import runpy; runpy.run_path('main.py', run_name='__main__')
+Python v3.10.12 (/usr/bin/python3.10)
+
+Thread 3349 (idle): "MainThread"
+    main (main.py:6609)
+    <module> (main.py:6614)
+    _run_code (runpy.py:86)
+    _run_module_code (runpy.py:96)
+    run_path (runpy.py:289)
+    <module> (<string>:1)

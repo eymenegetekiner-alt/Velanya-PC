@@ -9,7 +9,9 @@ n = [0]
 
 def cek(ad):
     n[0] += 1
-    if sys.platform == "darwin":
+    if sys.platform.startswith("linux"):
+        subprocess.call(["scrot", "goruntu/%d_%s.png" % (n[0], ad)])
+    elif sys.platform == "darwin":
         subprocess.call(["screencapture", "-x", "goruntu/%d_%s.png" % (n[0], ad)])
     else:
         p.screenshot("goruntu/%d_%s.png" % (n[0], ad))

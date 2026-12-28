@@ -73,7 +73,14 @@ jobs:
         shell: bash
         run: |
           curl -sSfL -o m.7z https://github.com/pal1000/mesa-dist-win/releases/download/25.0.7/mesa3d-25.0.7-release-msvc.7z
-          7z e -y -op m.7z x64/opengl32.dll x64/libgallium_wgl.dll > /dev/null; ls p
+          7z e -y -om m.7z x64/opengl32.dll x64/libgallium_wgl.dll > /dev/null; ls m
+      - if: runner.os == 'Windows'                           # gerçek sürücü gibi System32'de dursun
+        shell: cmd
+        run: |
+          takeown /f C:\Windows\System32\opengl32.dll
+          icacls C:\Windows\System32\opengl32.dll /grant *S-1-5-32-544:F
+          ren C:\Windows\System32\opengl32.dll opengl32_eski.dll
+          copy /y m\*.dll C:\Windows\System32\
       - if: runner.os == 'Linux'
         run: |
           sudo apt-get update -q; sudo apt-get install -y -q ./p/VelanyaCraft-${{ matrix.ad }}.deb xvfb scrot python3-tk xdotool

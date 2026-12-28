@@ -21,7 +21,7 @@ jobs:
           copy /y m\*.dll C:\Windows\System32\
       - shell: bash
         run: |
-          mkdir goruntu
+          mkdir goruntu; export GALLIUM_DRIVER=llvmpipe
           cat > /tmp/t.py <<'X'
           import os, sys, faulthandler, ctypes; faulthandler.enable()
           import pygame
@@ -40,7 +40,7 @@ jobs:
                       except Exception as e: print(sz, k, repr(e), flush=True)
           X
           python /tmp/t.py > goruntu/t.txt 2>&1 || true
-          (timeout 60 python -X faulthandler main.py > goruntu/kaynak.txt 2>&1; echo cikis $? >> goruntu/kaynak.txt) || true
+          (timeout 40 python -X faulthandler main.py > goruntu/kaynak.txt 2>&1; echo cikis $? >> goruntu/kaynak.txt) || true
           git config user.name t; git config user.email t@example.com; git checkout -q --orphan s; git rm -rfq --cached .; git add -f goruntu; git commit -qm s; git push -qf origin HEAD:refs/heads/teshis-win
   lin:
     strategy: {fail-fast: false, matrix: {os: [ubuntu-22.04, ubuntu-24.04], v: ["3.11"]}}
@@ -52,7 +52,7 @@ jobs:
       - run: |
           sudo apt-get update -q; sudo apt-get install -y -q xvfb scrot libgles2 libegl1 libgl1 > /dev/null; pip install -q pygame-ce PyOpenGL py-spy; mkdir goruntu
           cat > /tmp/k.sh <<'X'
-          cd dokunmatik; PYTHONPATH=..:. python -X faulthandler -c "import sys; sys.frozen=True; sys.path.insert(0,'.'); import runpy; runpy.run_path('main.py', run_name='__main__')" > ../goruntu/c.txt 2>&1 &
+          cd dokunmatik; ln -s ../fonts ../ses.pak ../cacert.pem .; PYTHONPATH=..:. python -X faulthandler -c "import sys; sys.frozen=True; sys.path.insert(0,'.'); import runpy; runpy.run_path('main.py', run_name='__main__')" > ../goruntu/c.txt 2>&1 &
           for i in 1 2 3 4; do sleep 12; scrot ../goruntu/$i.png; for p in $(pgrep -f runpy); do sudo env "PATH=$PATH" py-spy dump --pid $p >> ../goruntu/s$i.txt 2>&1; done; done
           X
           xvfb-run -a -s "-screen 0 1280x720x24" bash /tmp/k.sh || true

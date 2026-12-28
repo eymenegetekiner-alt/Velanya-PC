@@ -169,11 +169,12 @@ void main(){
     c += u_sun*(pow(s, 700.)*1.6 + pow(s, 12.)*.12)*(1. - u_night);
     float mo = max(dot(d, normalize(vec3(.5, .55, -.6))), 0.);
     c += vec3(.95, .95, .85)*smoothstep(.9992, .9995, mo)*u_night + vec3(.12, .14, .2)*pow(mo, 60.)*u_night;
+    vec2 q = d.xz/(h + .12);          // desen 'if' dışında okunur: eski sürücüler içeride (ve sıfıra bölmede) donuyor
+    float k = texture2D(u_noise, q*.05 + u_time*.0006).r*.55 + texture2D(u_noise, q*.13 + u_time*.001).r*.3 + texture2D(u_noise, q*.37).r*.15;
+    float sg = texture2D(u_noise, q*.9).g;
     if (d.y > .02){
-        vec2 q = d.xz/(d.y + .12);
-        float k = texture2D(u_noise, q*.05 + u_time*.0006).r*.55 + texture2D(u_noise, q*.13 + u_time*.001).r*.3 + texture2D(u_noise, q*.37).r*.15;
         float cl = smoothstep(.50, .72, k)*smoothstep(.02, .22, d.y);
-        float st = step(.992, texture2D(u_noise, q*.9).g)*u_night*(1. - cl);
+        float st = step(.992, sg)*u_night*(1. - cl);
         c = mix(c, mix(vec3(1.), u_hor, .25)*(1. - .82*u_night), cl*.8) + st*.8;
     }
     gl_FragColor = vec4(c, 1.);

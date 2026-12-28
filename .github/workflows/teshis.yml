@@ -3,7 +3,7 @@ on: {push: {branches: [teshis]}}
 permissions: {contents: write}
 jobs:
   lin:
-    strategy: {fail-fast: false, matrix: {im: ["debian:12"]}}
+    strategy: {fail-fast: false, matrix: {im: ["debian:11", "debian:12", "ubuntu:22.04"]}}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -11,7 +11,7 @@ jobs:
           mkdir goruntu
           cat > k.sh <<'X'
           apt-get update -q >/dev/null; apt-get install -y -q python3 python3-venv xvfb scrot libgles2 libegl1 libgl1 libgl1-mesa-dri procps >/dev/null 2>&1
-          python3 -m venv /v; /v/bin/pip install -q pygame-ce PyOpenGL py-spy
+          python3 -m venv /v; /v/bin/pip install -q -U pip; /v/bin/pip install -q pygame-ce PyOpenGL; /v/bin/pip install -q py-spy
           cat > /d.sh <<'Y'
           AD=$1; DIR=$2; cd /o/$DIR
           PYTHONPATH=/o /v/bin/python -c "import sys; sys.frozen=True; sys.path.insert(0,'.'); import runpy; runpy.run_path('main.py', run_name='__main__')" > /o/goruntu/$AD.txt 2>&1 &
@@ -19,26 +19,9 @@ jobs:
           Y
           ln -s ../fonts ../ses.pak ../cacert.pem /o/dokunmatik/
           export HOME=/tmp
-          cp /o/dokunmatik/motor3d.py /tmp/m.py
-          /v/bin/python - <<'Z'
-          p = "/o/dokunmatik/motor3d.py"; s = open(p).read()
-          i = s.index("\ndef texture(")
-          s = s[:i] + """
-          import ctypes as _c, traceback as _t, time as _z
-          _fin = _c.CDLL("libGLESv2.so.2").glFinish
-          _da = glDrawArrays
-          def glDrawArrays(m, a, n):
-              q = _t.extract_stack(limit=5)
-              print(int(_z.time()) % 1000, m, a, n, " < ".join("%s:%d" % (f.name, f.lineno) for f in reversed(q[:-1])), flush=True)
-              _da(m, a, n)
-              _fin()
-          """.replace("\n          ", "\n") + s[i:]
-          open(p, "w").write(s)
-          Z
-          (cd /tmp; apt-get install -y -q gdb >/dev/null 2>&1)
-          sed -i 's/^for i in 1 2/for i in 1 2 3/; s/^top/gdb -p $(pgrep -f runpy | head -1) -batch -ex "thread apply all bt 12" > \/o\/goruntu\/gdb.txt 2>\&1; top/' /d.sh
-          xvfb-run -a -s "-screen 0 1280x720x24" bash /d.sh iz dokunmatik
-          tail -c 20000 /o/goruntu/iz.txt > /o/goruntu/iz_son.txt; wc -l /o/goruntu/iz.txt; rm /o/goruntu/iz.txt
+          sed -i 's/pkill -f runpy/pkill -9 -f runpy/' /d.sh
+          xvfb-run -a -s "-screen 0 1280x720x24" bash /d.sh gles dokunmatik
+          xvfb-run -a -s "-screen 0 1280x720x24" bash /d.sh pc .
           X
           docker run --rm --privileged -v "$PWD:/o" ${{ matrix.im }} bash /o/k.sh || true
           sudo chown -R $USER .

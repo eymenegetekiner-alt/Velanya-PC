@@ -1,15 +1,25 @@
 # VelanyaCraft (PC)
 
-3D şehir yaşam oyunu, Windows sürümü. Android sürümü: https://github.com/eymenegetekiner-alt/Velanya
+3D şehir yaşam oyunu: Windows, Mac, Ubuntu ve Pardus ETAP. Android sürümü: https://github.com/eymenegetekiner-alt/Velanya
 
-## Oynamak için
-1. Oyunu indir: https://github.com/eymenegetekiner-alt/Velanya-PC/archive/refs/heads/main.zip
-2. ZIP'i klasöre çıkar, **OYNA.bat** dosyasına çift tıkla.
-3. Python yoksa **PythonSetup.exe** kendiliğinden açılır, **Evet**'e bas. Kurulum bitince oyun başlar.
+## İndir (Python kurmak gerekmez)
+| Bilgisayar | Dosya |
+|---|---|
+| Windows 10/11 | [VelanyaCraft.exe](https://github.com/eymenegetekiner-alt/Velanya-PC/releases/latest/download/VelanyaCraft.exe) |
+| Mac (M serisi ve Intel) | [VelanyaCraft-Mac.zip](https://github.com/eymenegetekiner-alt/Velanya-PC/releases/latest/download/VelanyaCraft-Mac.zip) |
+| Ubuntu, Pardus (klavyeli) | [.deb](https://github.com/eymenegetekiner-alt/Velanya-PC/releases/latest/download/VelanyaCraft-Ubuntu.deb) ya da [AppImage](https://github.com/eymenegetekiner-alt/Velanya-PC/releases/latest/download/VelanyaCraft-Ubuntu.AppImage) |
+| Pardus ETAP akıllı tahta (dokunmatik) | [.deb](https://github.com/eymenegetekiner-alt/Velanya-PC/releases/latest/download/VelanyaCraft-ETAP.deb) ya da [AppImage](https://github.com/eymenegetekiner-alt/Velanya-PC/releases/latest/download/VelanyaCraft-ETAP.AppImage) |
+| Android | [Velanya.apk](https://github.com/eymenegetekiner-alt/Velanya/releases/latest/download/Velanya.apk) |
 
-PythonSetup, Python 3.13'ü python.org'dan indirir ve yaklaşık 2 GB yer kullanır. İmzasız olduğu için Windows uyarı gösterebilir. Kaynağı: https://github.com/eymenegetekiner-alt/python-setup
+- **Windows:** imzasız olduğu için uyarı çıkarsa *Ek bilgi > Yine de çalıştır*.
+- **Mac:** ZIP'i aç, uygulamayı Uygulamalar'a taşı. İlk açılışta engellenirse *Sistem Ayarları > Gizlilik ve Güvenlik > Yine de Aç*.
+- **.deb:** çift tıkla, kur (yönetici şifresi ister). **AppImage:** sağ tık > Özellikler > çalıştırma izni ver, çift tıkla (şifre istemez).
+- Yeni sürümler oyunun içinden gelir: ana menü > **Güncelleme**.
 
-Elle açmak için: `pip install -r requirements.txt`, sonra `python main.py`
+## Python ile açmak (isteyene)
+[Kaynak ZIP](https://github.com/eymenegetekiner-alt/Velanya-PC/archive/refs/heads/main.zip) içinde:
+- **Windows:** OYNA.bat. Python yoksa PythonSetup.exe açılır (yaklaşık 2 GB, kaynağı: https://github.com/eymenegetekiner-alt/python-setup).
+- **Mac, Linux:** `sh OYNA.sh`. Linux'ta Python yoksa apt ile kurar.
 
 ## Tuşlar
 W A S D: yürü, araba sür. SHIFT: koş. Fare: etrafa bak. E: konuş, kapıdan gir. F: arabaya bin, in.

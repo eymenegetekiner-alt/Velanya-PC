@@ -179,11 +179,12 @@ void main(){
     c += u_sun*(pow(s, 700.)*1.6 + pow(s, 12.)*.12)*(1. - u_night);
     float mo = max(dot(d, normalize(vec3(.5, .55, -.6))), 0.);
     c += vec3(.95, .95, .85)*smoothstep(.9992, .9995, mo)*u_night + vec3(.12, .14, .2)*pow(mo, 60.)*u_night;
+    vec2 q = d.xz/(h + .12);          // desen 'if' dışında okunur: eski sürücüler içeride (ve sıfıra bölmede) donuyor
+    float k = texture2D(u_noise, q*.05 + u_time*.0006).r*.55 + texture2D(u_noise, q*.13 + u_time*.001).r*.3 + texture2D(u_noise, q*.37).r*.15;
+    float sg = texture2D(u_noise, q*.9).g;
     if (d.y > .02){
-        vec2 q = d.xz/(d.y + .12);
-        float k = texture2D(u_noise, q*.05 + u_time*.0006).r*.55 + texture2D(u_noise, q*.13 + u_time*.001).r*.3 + texture2D(u_noise, q*.37).r*.15;
         float cl = smoothstep(.50, .72, k)*smoothstep(.02, .22, d.y);
-        float st = step(.992, texture2D(u_noise, q*.9).g)*u_night*(1. - cl);
+        float st = step(.992, sg)*u_night*(1. - cl);
         c = mix(c, mix(vec3(1.), u_hor, .25)*(1. - .82*u_night), cl*.8) + st*.8;
     }
     gl_FragColor = vec4(c, 1.);
@@ -1519,6 +1520,17 @@ def _mul(a, b):
     return [sum(a[k * 4 + r] * b[c * 4 + k] for k in range(4)) for c in range(4) for r in range(4)]
 
 
+def yazilim():
+    """Ekran kartı yok, işlemci çiziyor: eski Mesa'da yönlü süzme sonsuz döngüye giriyor."""
+    if not _yaz:
+        r = glGetString(GL_RENDERER) or b""
+        _yaz.append(b"llvmpipe" in r or b"softpipe" in r)
+    return _yaz[0]
+
+
+_yaz = []
+
+
 def texture(surf, mip=True, repeat=False, alpha=True):
     tid = glGenTextures(1)
     glBindTexture(GL_TEXTURE_2D, tid)
@@ -1530,7 +1542,8 @@ def texture(surf, mip=True, repeat=False, alpha=True):
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR if mip else GL_LINEAR)
     if mip:
         glTexParameteri(GL_TEXTURE_2D, GL_GENERATE_MIPMAP, GL_TRUE)
-        glTexParameterf(GL_TEXTURE_2D, 0x84FE, 4.0)                # yönlü süzme; desteklenmezse etkisiz
+        if not yazilim():
+            glTexParameterf(GL_TEXTURE_2D, 0x84FE, 4.0)                # yönlü süzme; desteklenmezse etkisiz
     f, k = ("RGBA", GL_RGBA) if alpha else ("RGB", GL_RGB)
     glTexImage2D(GL_TEXTURE_2D, 0, k, surf.get_width(), surf.get_height(), 0, k, GL_UNSIGNED_BYTE, pygame.image.tostring(surf, f))
     return tid

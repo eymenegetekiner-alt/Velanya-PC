@@ -3,12 +3,66 @@ import hashlib, json, os, re, shutil, ssl, subprocess, sys, threading, time, zip
 import urllib.error, urllib.request
 import surum
 
+for _o in (sys.stdout, sys.stderr):                          # Türkçe harf bazı Windows'larda print'i çökertmesin
+    if hasattr(_o, "reconfigure"):
+        _o.reconfigure(errors="replace")
+
 BURASI = os.path.dirname(os.path.abspath(__file__))
 ANDROID = "ANDROID_ARGUMENT" in os.environ
 APK = "https://github.com/eymenegetekiner-alt/Velanya/releases/"
 PC_BILGI = "https://raw.githubusercontent.com/eymenegetekiner-alt/Velanya-PC/main/surum.py"
 PC_ZIP = "https://github.com/eymenegetekiner-alt/Velanya-PC/archive/refs/heads/main.zip"
+PC_SURUM = "https://github.com/eymenegetekiner-alt/Velanya-PC/releases/"
 SABIR = 90                                                   # bu kadar saniye hiç veri gelmezse vazgeç
+
+
+def paket():
+    """Paketlenmiş sürümlerde (.exe, .app, .deb, .AppImage) güncellemenin dosya adı, yoksa boş."""
+    if not getattr(sys, "frozen", False):
+        return ""
+    if sys.platform == "win32":
+        return "VelanyaCraft.exe"
+    if sys.platform == "darwin":
+        return "VelanyaCraft-Mac.zip"
+    try:
+        with open(os.path.join(BURASI, "paket.txt")) as f:
+            ad = f.read().strip()
+    except OSError:
+        ad = "Ubuntu"
+    return "VelanyaCraft-%s.%s" % (ad, "AppImage" if os.environ.get("APPIMAGE") else "deb")
+
+
+PAKET = paket()
+SABIT = ANDROID or bool(PAKET)                               # dosya hep aynı: yarım kalan indirme sürdürülebilir
+
+
+def veri(yan):
+    """Kayıtların klasörü. Paketli sürümde kullanıcının kendi klasörü (yanında eski kayıt varsa orası)."""
+    if not getattr(sys, "frozen", False) or os.path.exists(os.path.join(yan, "velanya_kayit.json")):
+        return yan
+    ev = os.path.expanduser("~")
+    if sys.platform == "win32":
+        k = os.environ.get("APPDATA") or ev
+    elif sys.platform == "darwin":
+        k = os.path.join(ev, "Library", "Application Support")
+    else:
+        k = os.environ.get("XDG_DATA_HOME") or os.path.join(ev, ".local", "share")
+    k = os.path.join(k, "VelanyaCraft")
+    os.makedirs(k, exist_ok=True)
+    return k
+
+
+def deb_oyun(b):
+    """.deb'in içindeki oyun dosyasını verir (kurmak yönetici şifresi isterdi)."""
+    import io, tarfile
+    i = 8
+    while i + 60 <= len(b):
+        ad, boy = b[i:i + 16].decode().strip().rstrip("/"), int(b[i + 48:i + 58])
+        if ad.startswith("data.tar"):
+            with tarfile.open(fileobj=io.BytesIO(b[i + 60:i + 60 + boy])) as t:
+                return t.extractfile("./opt/velanyacraft/VelanyaCraft").read()
+        i += 60 + boy + boy % 2
+    raise Hata("İnen dosya eksik. Tekrar dene.")
 
 
 class Hata(Exception):
@@ -53,11 +107,17 @@ class Guncel:
         self.yeni, self.notlar, self.boy, self.ozet = 0, "", 0, ""
         self.inen, self.toplam, self.hiz, self.bekle = 0, 0, 0., False
         self.is_ = None
+        self.hedef = os.environ.get("APPIMAGE") or sys.executable
+        if PAKET:
+            try:
+                os.remove(self.hedef + ".eski")
+            except OSError:
+                pass
         self.dur = False
 
     @property
     def dosya(self):
-        return os.path.join(self.klasor, "guncelleme.apk" if ANDROID else "guncelleme.zip")
+        return os.path.join(self.klasor, "guncelleme.apk" if ANDROID else "guncelleme.paket" if PAKET else "guncelleme.zip")
 
     def calis(self, f):
         if self.is_ and self.is_.is_alive():
@@ -96,6 +156,11 @@ class Guncel:
 
     def _sor(self):
         self.boy, self.ozet, self.notlar = 0, "", ""
+        if PAKET:
+            d = json.loads(ac(PC_SURUM + "latest/download/surum.json").read().decode("utf-8"))
+            q = d["dosyalar"][PAKET]
+            self.yeni, self.notlar, self.boy, self.ozet = int(d["surum"]), str(d.get("yeni", "")), int(q["boy"]), str(q["sha256"])
+            return
         if not ANDROID:
             t = ac(PC_BILGI).read().decode("utf-8")
             self.yeni = int(re.search(r"SURUM = (\d+)", t)[1])
@@ -111,6 +176,8 @@ class Guncel:
 
     # ---------------------------------------------------------------- indir
     def adres(self):
+        if PAKET:
+            return PC_SURUM + "download/v1.0.%d/%s" % (self.yeni, PAKET)
         return APK + "download/v1.0.%d/Velanya.apk" % self.yeni if ANDROID else PC_ZIP
 
     def iz(self):
@@ -179,7 +246,7 @@ class Guncel:
         son = time.time()
         while True:
             var = os.path.getsize(self.iz()) if os.path.exists(self.iz()) else 0
-            if not ANDROID and var:                          # zip her seferinde yeniden üretilir, devam edilemez
+            if not SABIT and var:                          # zip her seferinde yeniden üretilir, devam edilemez
                 os.remove(self.iz())
                 var = 0
             self.inen = var
@@ -245,8 +312,8 @@ class Guncel:
             return False
 
     def _pc(self):
-        if getattr(sys, "frozen", False):
-            raise Hata("Bu .exe sürümü kendini yenileyemez. GitHub'daki Velanya-PC'yi indir.")
+        if PAKET:
+            return self._paket()
         yeni = {}
         with zipfile.ZipFile(self.dosya) as z:
             for n in z.namelist():
@@ -279,5 +346,62 @@ class Guncel:
             raise Hata("Dosyalar yazılamadı. Oyunun klasörünü masaüstüne taşıyıp tekrar dene.")
         self.sil()
 
+    def _paket(self):
+        """Çalışan dosyayı yenisiyle değiştirir; olmazsa eskisi yerinde kalır."""
+        h = self.hedef
+        if sys.platform == "darwin":
+            h = self.hedef = h.split(".app/")[0] + ".app"
+            if "/AppTranslocation/" in h or not os.access(os.path.dirname(h), os.W_OK):
+                raise Hata("Önce VelanyaCraft'ı Uygulamalar klasörüne taşı, oradan açıp tekrar dene.")
+            g = os.path.join(self.klasor, "yeni_app")
+            shutil.rmtree(g, ignore_errors=True)
+            subprocess.check_call(["ditto", "-xk", self.dosya, g])
+            yeni = os.path.join(g, "VelanyaCraft.app")
+            if not os.path.isdir(yeni):
+                raise Hata("İnen dosya eksik. Tekrar dene.")
+            shutil.rmtree(h + ".eski", ignore_errors=True)
+            os.rename(h, h + ".eski")
+            try:
+                shutil.move(yeni, h)
+            except OSError:
+                shutil.rmtree(h, ignore_errors=True)
+                os.rename(h + ".eski", h)
+                raise Hata("Uygulama değiştirilemedi. Tekrar dene.")
+            shutil.rmtree(h + ".eski", ignore_errors=True)
+            shutil.rmtree(g, ignore_errors=True)
+            self.sil()
+            return
+        with open(self.dosya, "rb") as f:
+            b = f.read()
+        if PAKET.endswith(".deb"):
+            b = deb_oyun(b)
+            if not os.access(os.path.dirname(h), os.W_OK):   # /opt yöneticinin: kendi klasörüne koy, menüdeki kısayol onu açar
+                h = self.hedef = os.path.join(self.klasor, "VelanyaCraft")
+        try:
+            with open(h + ".yeni", "wb") as f:
+                f.write(b)
+            os.chmod(h + ".yeni", 0o755)
+            if os.path.exists(h):
+                if os.path.exists(h + ".eski"):
+                    os.remove(h + ".eski")
+                os.rename(h, h + ".eski")                    # Windows çalışan .exe'yi silmez ama adını değiştirir
+            try:
+                os.rename(h + ".yeni", h)
+            except OSError:
+                os.rename(h + ".eski", h)
+                raise
+        except OSError:
+            raise Hata("Dosya değiştirilemedi. Oyunu masaüstüne taşıyıp tekrar dene.")
+        self.sil()
+
     def yeniden(self):
+        if PAKET:
+            e = {k: v for k, v in os.environ.items() if k not in ("APPIMAGE", "APPDIR", "ARGV0", "OWD")}
+            e["PYINSTALLER_RESET_ENVIRONMENT"] = "1"
+            if "LD_LIBRARY_PATH_ORIG" in e:
+                e["LD_LIBRARY_PATH"] = e.pop("LD_LIBRARY_PATH_ORIG")
+            elif sys.platform.startswith("linux"):
+                e.pop("LD_LIBRARY_PATH", None)
+            subprocess.Popen(["open", "-n", self.hedef] if sys.platform == "darwin" else [self.hedef], env=e, start_new_session=sys.platform != "win32")
+            return
         subprocess.Popen([sys.executable, os.path.join(BURASI, "main.py")], cwd=BURASI)

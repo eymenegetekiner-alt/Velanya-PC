@@ -66,7 +66,7 @@ clock = pygame.time.Clock()
 
 ANDROID = False
 BASE = os.path.dirname(os.path.abspath(sys.executable if getattr(sys, "frozen", False) else __file__))
-SAVE = os.path.join(BASE, "velanya_kayit.json")
+SAVE = os.path.join(guncel.veri(BASE), "velanya_kayit.json")
 
 # ------------------------------------------------------------------ yardımcılar
 _fonts, _texts = {}, {}
@@ -76,7 +76,8 @@ RED, GREEN, BLUE, GREY = (225, 75, 70), (90, 190, 110), (80, 150, 230), (150, 15
 
 def font(size, bold=False):
     if (size, bold) not in _fonts:
-        _fonts[size, bold] = pygame.font.SysFont("segoeui,dejavusans,arial", size, bold=bold)
+        f = os.path.join(guncel.BURASI, "fonts", "DejaVuSans-Bold.ttf" if bold else "DejaVuSans.ttf")
+        _fonts[size, bold] = pygame.font.Font(f, size) if not WIN and os.path.exists(f) else pygame.font.SysFont("segoeui,dejavusans,arial", size, bold=bold)
     return _fonts[size, bold]
 
 

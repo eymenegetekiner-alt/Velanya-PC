@@ -2,3 +2,11 @@ __pycache__/
 velanya_kayit.json
 velanya_oda.json
 ulke_kayit.json
+.ortam/
+build/
+dist/
+paket/paket.txt
+*.deb
+*.AppImage
+guncelleme.*
+velanya_hata.txt

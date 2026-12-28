@@ -1,0 +1,30 @@
+"""Paketi açar, menüden yeni oyuna girer, yürür ve ekran görüntüsü alır (GitHub'da çalışır)."""
+import os, subprocess, sys, time
+import pyautogui as p
+p.FAILSAFE = False
+os.makedirs("goruntu", exist_ok=True)
+n = [0]
+
+
+def cek(ad):
+    n[0] += 1
+    if sys.platform == "darwin":
+        subprocess.call(["screencapture", "-x", "goruntu/%d_%s.png" % (n[0], ad)])
+    else:
+        p.screenshot("goruntu/%d_%s.png" % (n[0], ad))
+
+
+o = subprocess.Popen([sys.argv[1]], stdout=open("goruntu/cikti.txt", "w"), stderr=subprocess.STDOUT)
+time.sleep(45)
+cek("baslik")
+for i in range(7):                                           # yeni oyun, ülke, şehir...
+    p.press("enter")
+    time.sleep(4)
+    cek("enter%d" % i)
+p.keyDown("w")
+time.sleep(4)
+p.keyUp("w")
+cek("oyun")
+print("cikis kodu:", o.poll())
+print(open("goruntu/cikti.txt", errors="replace").read()[-3000:])
+sys.exit(0 if o.poll() is None else 1)

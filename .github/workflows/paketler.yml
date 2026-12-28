@@ -1,0 +1,102 @@
+# Windows .exe, Mac, Ubuntu ve ETAP paketleri.  surum.py'deki sayı artınca yeni sürüm yayınlanır.
+name: Paketler
+on:
+  push:
+    branches: [main, deneme]
+permissions:
+  contents: write
+jobs:
+  linux:
+    runs-on: ubuntu-22.04
+    strategy:
+      matrix: {ad: [Ubuntu, ETAP]}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Eski Pardus'ta da açılsın diye eski Linux'ta derle
+        run: |
+          docker run --rm -v "$PWD:/o" -w /o -e SURUMU=${{ matrix.ad }} python:3.11-buster sh -c "pip install -q pygame-ce PyOpenGL pyinstaller && pyinstaller -y --log-level WARN paket/oyun.spec && chmod -R a+rwX dist build"
+          curl -sSfL -o /tmp/ait https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage && chmod +x /tmp/ait
+          APPIMAGETOOL=/tmp/ait bash paket/linux.sh ${{ matrix.ad }}
+          objdump -T dist/VelanyaCraft | grep -o 'GLIBC_[0-9.]*' | sort -Vu | tail -1
+      - uses: actions/upload-artifact@v4
+        with: {name: "${{ matrix.ad }}", path: "VelanyaCraft-*"}
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - run: pip install -q pygame-ce PyOpenGL pyinstaller pillow
+      - run: pyinstaller -y --log-level WARN paket/oyun.spec
+      - uses: actions/upload-artifact@v4
+        with: {name: Windows, path: dist/VelanyaCraft.exe}
+  mac:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - run: pip install -q pygame-ce PyOpenGL pyinstaller pillow
+      - run: pyinstaller -y --log-level WARN paket/oyun.spec
+      - run: |
+          lipo -archs dist/VelanyaCraft.app/Contents/MacOS/VelanyaCraft
+          codesign --verify --deep --strict dist/VelanyaCraft.app
+          ditto -ck --keepParent dist/VelanyaCraft.app VelanyaCraft-Mac.zip
+      - uses: actions/upload-artifact@v4
+        with: {name: Mac, path: VelanyaCraft-Mac.zip}
+
+  # Paketleri gerçekten açıp ekran görüntüsü alır
+  dene:
+    needs: [linux, windows, mac]
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {os: ubuntu-24.04, ad: Ubuntu}
+          - {os: ubuntu-22.04, ad: ETAP}
+          - {os: windows-latest, ad: Windows}
+          - {os: macos-latest, ad: Mac}
+          - {os: macos-15-intel, ad: Mac}
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: {name: "${{ matrix.ad }}", path: p}
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - run: pip install -q pyautogui pillow
+      - if: runner.os == 'Windows'                           # sunucuda ekran kartı yok: yazılımla çizen OpenGL
+        shell: bash
+        run: |
+          curl -sSfL -o m.7z https://github.com/pal1000/mesa-dist-win/releases/download/25.0.7/mesa3d-25.0.7-release-msvc.7z
+          7z e -y -op m.7z x64/opengl32.dll x64/libgallium_wgl.dll > /dev/null; ls p
+      - if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -q; sudo apt-get install -y -q ./p/VelanyaCraft-${{ matrix.ad }}.deb xvfb scrot python3-tk xdotool
+          xvfb-run -a -s "-screen 0 1280x720x24" python paket/dene.py velanyacraft
+      - if: runner.os == 'Windows'
+        run: python paket/dene.py p/VelanyaCraft.exe
+      - if: runner.os == 'macOS'
+        run: |
+          ditto -xk p/VelanyaCraft-Mac.zip . && python paket/dene.py VelanyaCraft.app/Contents/MacOS/VelanyaCraft
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: {name: "goruntu-${{ matrix.os }}", path: goruntu}
+
+  yayin:
+    needs: dene
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: {path: a, pattern: "[UEWM]*", merge-multiple: true}
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          V=v1.0.$(sed -n 's/^SURUM = //p' surum.py)
+          if gh release view $V >/dev/null 2>&1; then echo "$V zaten yayında"; exit 0; fi
+          cp a/VelanyaCraft* . ; ls -la VelanyaCraft*
+          python3 paket/surum_json.py VelanyaCraft.exe VelanyaCraft-Mac.zip VelanyaCraft-*.deb VelanyaCraft-*.AppImage > surum.json
+          sed -n 's/^YENI = "\(.*\)"$/\1/p' surum.py > not.md
+          gh release create $V --title "VelanyaCraft ${V#v}" --notes-file not.md --target $GITHUB_SHA VelanyaCraft.exe VelanyaCraft-Mac.zip VelanyaCraft-*.deb VelanyaCraft-*.AppImage surum.json

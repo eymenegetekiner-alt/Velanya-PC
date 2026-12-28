@@ -42,8 +42,11 @@ jobs:
           lipo -archs dist/VelanyaCraft.app/Contents/MacOS/VelanyaCraft
           codesign --verify --deep --strict dist/VelanyaCraft.app
           ditto -ck --keepParent dist/VelanyaCraft.app VelanyaCraft-Mac.zip
+          mkdir dmg; ditto dist/VelanyaCraft.app dmg/VelanyaCraft.app; ln -s /Applications dmg/Applications
+          for i in 1 2 3; do hdiutil create -volname VelanyaCraft -srcfolder dmg -ov -format UDZO VelanyaCraft-Mac.dmg && break; sleep 5; done
+          hdiutil attach -nobrowse -mountpoint /tmp/d VelanyaCraft-Mac.dmg; ls -la /tmp/d; codesign --verify --deep --strict /tmp/d/VelanyaCraft.app; hdiutil detach /tmp/d
       - uses: actions/upload-artifact@v4
-        with: {name: Mac, path: VelanyaCraft-Mac.zip}
+        with: {name: Mac, path: VelanyaCraft-Mac.*}
       - run: pip install -q pyautogui && python paket/dene.py dist/VelanyaCraft.app/Contents/MacOS/VelanyaCraft
       - if: always() && github.ref == 'refs/heads/deneme'
         shell: bash
@@ -121,6 +124,7 @@ jobs:
         with: {path: a, name: Mac}
       - run: |
           V=v1.0.$(sed -n 's/^SURUM = //p' surum.py)
+          if ! gh release view $V --json assets -q '.assets[].name' | grep -q Mac.dmg; then gh release upload $V a/VelanyaCraft-Mac.dmg; fi
           if gh release view $V --json assets -q '.assets[].name' | grep -q Mac.zip; then echo "zaten var"; exit 0; fi
           cd a; gh release upload $V VelanyaCraft-Mac.zip
           gh release download $V -p surum.json -O eski.json

@@ -6,13 +6,13 @@
 | Bilgisayar | Dosya |
 |---|---|
 | Windows 10/11 | [VelanyaCraft.exe](https://github.com/eymenegetekiner-alt/Velanya-PC/releases/latest/download/VelanyaCraft.exe) |
-| Mac (M serisi ve Intel) | [VelanyaCraft-Mac.zip](https://github.com/eymenegetekiner-alt/Velanya-PC/releases/latest/download/VelanyaCraft-Mac.zip) |
+| Mac (M serisi ve Intel) | [.dmg](https://github.com/eymenegetekiner-alt/Velanya-PC/releases/latest/download/VelanyaCraft-Mac.dmg) ya da [.zip](https://github.com/eymenegetekiner-alt/Velanya-PC/releases/latest/download/VelanyaCraft-Mac.zip) |
 | Ubuntu, Pardus (klavyeli) | [.deb](https://github.com/eymenegetekiner-alt/Velanya-PC/releases/latest/download/VelanyaCraft-Ubuntu.deb) ya da [AppImage](https://github.com/eymenegetekiner-alt/Velanya-PC/releases/latest/download/VelanyaCraft-Ubuntu.AppImage) |
 | Pardus ETAP akıllı tahta (dokunmatik) | [.deb](https://github.com/eymenegetekiner-alt/Velanya-PC/releases/latest/download/VelanyaCraft-ETAP.deb) ya da [AppImage](https://github.com/eymenegetekiner-alt/Velanya-PC/releases/latest/download/VelanyaCraft-ETAP.AppImage) |
 | Android | [Velanya.apk](https://github.com/eymenegetekiner-alt/Velanya/releases/latest/download/Velanya.apk) |
 
 - **Windows:** imzasız olduğu için uyarı çıkarsa *Ek bilgi > Yine de çalıştır*.
-- **Mac:** ZIP'i aç, uygulamayı Uygulamalar'a taşı. İlk açılışta engellenirse *Sistem Ayarları > Gizlilik ve Güvenlik > Yine de Aç*.
+- **Mac:** DMG'yi aç, VelanyaCraft'ı Uygulamalar'a sürükle. İlk açılışta engellenirse *Sistem Ayarları > Gizlilik ve Güvenlik > Yine de Aç*.
 - **.deb:** çift tıkla, kur (yönetici şifresi ister). **AppImage:** sağ tık > Özellikler > çalıştırma izni ver, çift tıkla (şifre istemez).
 - Yeni sürümler oyunun içinden gelir: ana menü > **Güncelleme**.
 

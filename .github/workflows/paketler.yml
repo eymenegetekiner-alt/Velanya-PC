@@ -86,6 +86,7 @@ jobs:
           sudo apt-get update -q; sudo apt-get install -y -q ./p/VelanyaCraft-${{ matrix.ad }}.deb xvfb scrot python3-tk xdotool
           xvfb-run -a -s "-screen 0 1280x720x24" python paket/dene.py velanyacraft
       - if: runner.os == 'Windows'
+        env: {GALLIUM_DRIVER: llvmpipe}
         run: python paket/dene.py p/VelanyaCraft.exe
       - if: always() && github.ref == 'refs/heads/deneme'
         shell: bash

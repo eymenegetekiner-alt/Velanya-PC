@@ -21,7 +21,7 @@ o = subprocess.Popen([sys.argv[1]], stdout=open("goruntu/cikti.txt", "w"), stder
 time.sleep(45)
 cek("baslik")
 for i in range(7):                                           # yeni oyun, ülke, şehir...
-    p.press("enter")
+    p.click(610, 400) if i > 1 else p.press("enter")
     time.sleep(4)
     cek("enter%d" % i)
 p.keyDown("w")

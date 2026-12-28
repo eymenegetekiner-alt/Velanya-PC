@@ -1,0 +1,12 @@
+Process 3744: python -X faulthandler -c import sys; sys.frozen=True; sys.path.insert(0,'.'); import runpy; runpy.run_path('main.py', run_name='__main__')
+Python v3.11.18 (/opt/hostedtoolcache/Python/3.11.18/x64/bin/python3.11)
+
+Thread 3744 (active): "MainThread"
+    Renderer.overlay (motor3d.py:1899)
+    frame (main.py:6803)
+    main (main.py:6814)
+    <module> (main.py:6843)
+    _run_code (<frozen runpy>:88)
+    _run_module_code (<frozen runpy>:98)
+    run_path (<frozen runpy>:291)
+    <module> (<string>:1)

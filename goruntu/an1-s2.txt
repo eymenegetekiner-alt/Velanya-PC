@@ -1,0 +1,22 @@
+Process 5529: /v/bin/python -c import sys; sys.frozen=True; sys.path.insert(0,'.'); import runpy; runpy.run_path('main.py', run_name='__main__')
+Python v3.11.2 (/usr/bin/python3.11)
+
+Thread 5529 (idle): "MainThread"
+    main (main.py:6609)
+    <module> (main.py:6614)
+    _run_code (<frozen runpy>:88)
+    _run_module_code (<frozen runpy>:98)
+    run_path (<frozen runpy>:291)
+    <module> (<string>:1)
+top - 13:36:24 up 2 min,  0 user,  load average: 2.37, 0.97, 0.37
+Tasks:   7 total,   1 running,   6 sleeping,   0 stopped,   0 zombie
+%Cpu(s):  0.0 us,  0.0 sy,  0.0 ni,100.0 id,  0.0 wa,  0.0 hi,  0.0 si,  0.0 st 
+MiB Mem :  15700.7 total,  11848.7 free,   1642.8 used,   2584.2 buff/cache     
+MiB Swap:   3072.0 total,   3072.0 free,      0.0 used.  14057.9 avail Mem 
+
+    PID USER      PR  NI    VIRT    RES    SHR S  %CPU  %MEM     TIME+ COMMAND
+   5529 root      20   0 1429308 435244  90500 S 375.0   2.7   1:43.21 python
+      1 root      20   0    3936   3104   2832 S   0.0   0.0   0:00.00 bash
+   5515 root      20   0    2588   1732   1608 S   0.0   0.0   0:00.00 xvfb-run
+   5525 root      20   0  231604  76276  57940 S   0.0   0.5   0:00.05 Xvfb
+   5528 root      20   0    3936   3104   2832 S   0.0   0.0   0:00.00 bash

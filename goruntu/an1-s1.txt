@@ -1,0 +1,14 @@
+Process 5529: /v/bin/python -c import sys; sys.frozen=True; sys.path.insert(0,'.'); import runpy; runpy.run_path('main.py', run_name='__main__')
+Python v3.11.2 (/usr/bin/python3.11)
+
+Thread 5529 (active): "MainThread"
+    Renderer.mesh (motor3d.py:1757)
+    City.scene3d (main.py:2231)
+    Title.draw3d (main.py:6371)
+    frame (main.py:6578)
+    main (main.py:6608)
+    <module> (main.py:6614)
+    _run_code (<frozen runpy>:88)
+    _run_module_code (<frozen runpy>:98)
+    run_path (<frozen runpy>:291)
+    <module> (<string>:1)

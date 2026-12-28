@@ -1,0 +1,24 @@
+Process 5443: /v/bin/python -c import sys; sys.frozen=True; sys.path.insert(0,'.'); import runpy; runpy.run_path('main.py', run_name='__main__')
+Python v3.11.2 (/usr/bin/python3.11)
+
+Thread 5443 (idle): "MainThread"
+    Renderer.overlay (motor3d.py:1900)
+    frame (main.py:6803)
+    main (main.py:6814)
+    <module> (main.py:6843)
+    _run_code (<frozen runpy>:88)
+    _run_module_code (<frozen runpy>:98)
+    run_path (<frozen runpy>:291)
+    <module> (<string>:1)
+top - 13:35:27 up 1 min,  0 user,  load average: 1.67, 0.65, 0.24
+Tasks:   7 total,   1 running,   6 sleeping,   0 stopped,   0 zombie
+%Cpu(s):  0.0 us,  0.0 sy,  0.0 ni,100.0 id,  0.0 wa,  0.0 hi,  0.0 si,  0.0 st 
+MiB Mem :  15700.7 total,  11963.0 free,   1530.7 used,   2582.1 buff/cache     
+MiB Swap:   3072.0 total,   3072.0 free,      0.0 used.  14170.0 avail Mem 
+
+    PID USER      PR  NI    VIRT    RES    SHR S  %CPU  %MEM     TIME+ COMMAND
+   5443 root      20   0 1307960 316080  92796 S 100.0   2.0   1:18.36 python
+      1 root      20   0    3936   3104   2832 S   0.0   0.0   0:00.00 bash
+   5429 root      20   0    2588   1736   1608 S   0.0   0.0   0:00.00 xvfb-run
+   5439 root      20   0  232564  74256  55920 S   0.0   0.5   0:00.03 Xvfb
+   5442 root      20   0    3936   3028   2756 S   0.0   0.0   0:00.00 bash

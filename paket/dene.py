@@ -1,8 +1,9 @@
 """Paketi açar, menüden yeni oyuna girer, yürür ve ekran görüntüsü alır (GitHub'da çalışır)."""
 import os, subprocess, sys, time
+os.makedirs("goruntu", exist_ok=True)
+sys.stderr = sys.stdout = open("goruntu/deneme.txt", "w", buffering=1, encoding="utf-8")
 import pyautogui as p
 p.FAILSAFE = False
-os.makedirs("goruntu", exist_ok=True)
 n = [0]
 
 

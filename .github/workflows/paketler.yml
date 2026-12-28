@@ -45,9 +45,11 @@ jobs:
       - uses: actions/upload-artifact@v4
         with: {name: Mac, path: VelanyaCraft-Mac.zip}
       - run: pip install -q pyautogui && python paket/dene.py dist/VelanyaCraft.app/Contents/MacOS/VelanyaCraft
-      - if: always()
-        uses: actions/upload-artifact@v4
-        with: {name: goruntu-mac, path: goruntu}
+      - if: always() && github.ref == 'refs/heads/deneme'
+        shell: bash
+        run: |
+          git config user.name deneme; git config user.email deneme@example.com
+          git checkout -q --orphan sonuc-${{ runner.os }}-mac; git rm -rfq --cached .; git add -f goruntu; git commit -qm sonuc; git push -qf origin HEAD
 
   # Paketleri gerçekten açıp ekran görüntüsü alır
   dene:
@@ -78,9 +80,11 @@ jobs:
           xvfb-run -a -s "-screen 0 1280x720x24" python paket/dene.py velanyacraft
       - if: runner.os == 'Windows'
         run: python paket/dene.py p/VelanyaCraft.exe
-      - if: always()
-        uses: actions/upload-artifact@v4
-        with: {name: "goruntu-${{ matrix.os }}", path: goruntu}
+      - if: always() && github.ref == 'refs/heads/deneme'
+        shell: bash
+        run: |
+          git config user.name deneme; git config user.email deneme@example.com
+          git checkout -q --orphan sonuc-${{ runner.os }}-${{ matrix.ad }}; git rm -rfq --cached .; git add -f goruntu; git commit -qm sonuc; git push -qf origin HEAD
 
   yayin:
     needs: [dene, mac]

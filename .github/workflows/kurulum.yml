@@ -1,0 +1,70 @@
+# Yayındaki paketlerden kurulum sihirbazları: Windows Setup.exe, Mac .pkg ve .dmg
+name: Kurulum
+on:
+  workflow_dispatch:
+  workflow_run: {workflows: [Paketler], types: [completed], branches: [main]}
+  push:
+    branches: [main]
+    paths: [.github/workflows/kurulum.yml, paket/kurulum.iss]
+permissions:
+  contents: write
+env: {GH_TOKEN: "${{ github.token }}", GH_REPO: "${{ github.repository }}"}
+jobs:
+  windows:
+    runs-on: windows-latest
+    defaults: {run: {shell: bash}}
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          V=$(gh release view --json tagName -q .tagName); echo "V=$V" >> $GITHUB_ENV; echo "SURUM=${V#v}" >> $GITHUB_ENV
+          if gh release view $V --json assets -q '.assets[].name' | grep -q Setup.exe; then echo "VAR=1" >> $GITHUB_ENV; exit 0; fi
+          gh release download $V -p VelanyaCraft.exe
+          pip install -q pillow; python -c "from PIL import Image; Image.open('paket/simge.png').save('paket/simge.ico', sizes=[(16,16),(32,32),(48,48),(256,256)])"
+          choco install innosetup -y --no-progress > /dev/null
+      - if: env.VAR != '1'
+        shell: pwsh
+        run: |
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" /Q paket\kurulum.iss; if ($LASTEXITCODE) { exit 1 }
+          Start-Process -Wait .\VelanyaCraft-Setup.exe '/VERYSILENT /SUPPRESSMSGBOXES /TASKS=masaustu'
+          $k = "$env:LOCALAPPDATA\Programs\VelanyaCraft"; Get-ChildItem $k
+          if ((Get-FileHash "$k\VelanyaCraft.exe").Hash -ne (Get-FileHash VelanyaCraft.exe).Hash) { throw "kurulan dosya farkli" }
+          if (!(Test-Path "$([Environment]::GetFolderPath('Desktop'))\VelanyaCraft.lnk")) { throw "masaustu kisayolu yok" }
+          Start-Process -Wait "$k\unins000.exe" '/VERYSILENT'; Start-Sleep 3
+          if (Test-Path "$k\VelanyaCraft.exe") { throw "kaldirilamadi" }
+          "kurulum ve kaldirma tamam"
+      - if: env.VAR != '1'
+        run: gh release upload $V VelanyaCraft-Setup.exe
+  mac:
+    strategy:
+      fail-fast: false
+      matrix: {os: [macos-14, macos-15-intel, macos-26]}
+    runs-on: ${{ matrix.os }}
+    steps:
+      - run: |
+          V=$(gh release view --json tagName -q .tagName)
+          var() { gh release view $V --json assets -q '.assets[].name' | grep -q "Mac.$1"; }
+          if var pkg && var dmg; then echo "zaten var"; exit 0; fi
+          gh release download $V -p VelanyaCraft-Mac.zip
+          mkdir kok; ditto -xk VelanyaCraft-Mac.zip kok
+          mkdir betik; cat > betik/postinstall <<'X'
+          #!/bin/bash
+          # Kuran kişinin olsun (oyun kendini güncelleyebilsin) ve kurulunca açılsın
+          U=$(stat -f%Su /dev/console); [ "$U" = root ] && exit 0
+          chown -R "$U" /Applications/VelanyaCraft.app
+          launchctl asuser "$(id -u "$U")" sudo -u "$U" open /Applications/VelanyaCraft.app || true
+          exit 0
+          X
+          chmod +x betik/postinstall; bash -n betik/postinstall
+          pkgbuild --analyze --root kok b.plist; plutil -replace 0.BundleIsRelocatable -bool NO b.plist
+          pkgbuild --root kok --component-plist b.plist --scripts betik --identifier org.velanya.velanyacraft --version ${V#v} --install-location /Applications oyun.pkg
+          productbuild --package oyun.pkg VelanyaCraft-Mac.pkg
+          sudo installer -pkg VelanyaCraft-Mac.pkg -target /; sleep 25
+          ls -ld /Applications/VelanyaCraft.app; codesign --verify --deep --strict /Applications/VelanyaCraft.app
+          pgrep -fl VelanyaCraft.app; pkill -f VelanyaCraft.app || true
+          var pkg || gh release upload $V VelanyaCraft-Mac.pkg || var pkg
+          if ! var dmg; then
+            ln -s /Applications kok/Applications
+            for i in 1 2 3; do hdiutil create -volname VelanyaCraft -srcfolder kok -ov -format UDZO VelanyaCraft-Mac.dmg && break; sleep 5; done
+            hdiutil verify VelanyaCraft-Mac.dmg
+            gh release upload $V VelanyaCraft-Mac.dmg || var dmg
+          fi

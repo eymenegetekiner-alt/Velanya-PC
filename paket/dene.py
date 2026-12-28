@@ -20,8 +20,8 @@ def cek(ad):
 o = subprocess.Popen([sys.argv[1]], stdout=open("goruntu/cikti.txt", "w"), stderr=subprocess.STDOUT)
 time.sleep(45)
 cek("baslik")
-for i in range(7):                                           # yeni oyun, ülke, şehir...
-    p.click(610, 400) if i > 1 else p.press("enter")
+for i in range(9):                                           # yeni oyun, ülke, şehir...
+    p.press("enter") if i < 2 or i > 4 else p.click(610, 400) if i == 2 else p.click(211, 224)
     time.sleep(4)
     cek("enter%d" % i)
 p.keyDown("w")

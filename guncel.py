@@ -3,6 +3,10 @@ import hashlib, json, os, re, shutil, ssl, subprocess, sys, threading, time, zip
 import urllib.error, urllib.request
 import surum
 
+for _o in (sys.stdout, sys.stderr):                          # Türkçe harf bazı Windows'larda print'i çökertmesin
+    if hasattr(_o, "reconfigure"):
+        _o.reconfigure(errors="replace")
+
 BURASI = os.path.dirname(os.path.abspath(__file__))
 ANDROID = "ANDROID_ARGUMENT" in os.environ
 APK = "https://github.com/eymenegetekiner-alt/Velanya/releases/"

@@ -1535,8 +1535,8 @@ def ext():
 def yazilim():
     """Ekran kartı yok, işlemci çiziyor: eski Mesa'da yönlü süzme sonsuz döngüye giriyor."""
     if not _yaz:
-        r = glGetString(GL_RENDERER) or b""
-        _yaz.append(b"llvmpipe" in r or b"softpipe" in r)
+        r = glGetString(GL_RENDERER)
+        _yaz.append("llvmpipe" in r or "softpipe" in r)
     return _yaz[0]
 
 

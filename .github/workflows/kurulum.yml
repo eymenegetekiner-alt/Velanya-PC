@@ -5,7 +5,7 @@ on:
   workflow_run: {workflows: [Paketler], types: [completed], branches: [main]}
   push:
     branches: [main]
-    paths: [.github/workflows/kurulum.yml, paket/kurulum.iss]
+    paths: [.github/workflows/kurulum.yml, paket/kurulum.iss, "paket/dmg*"]
 permissions:
   contents: write
 env: {GH_TOKEN: "${{ github.token }}", GH_REPO: "${{ github.repository }}"}
@@ -40,12 +40,24 @@ jobs:
       matrix: {os: [macos-14, macos-15-intel, macos-26]}
     runs-on: ${{ matrix.os }}
     steps:
+      - uses: actions/checkout@v4
       - run: |
           V=$(gh release view --json tagName -q .tagName)
           var() { gh release view $V --json assets -q '.assets[].name' | grep -q "Mac.$1"; }
           if var pkg && var dmg; then echo "zaten var"; exit 0; fi
           gh release download $V -p VelanyaCraft-Mac.zip
           mkdir kok; ditto -xk VelanyaCraft-Mac.zip kok
+          if ! var dmg; then
+            python3 -m venv o; o/bin/pip install -q dmgbuild
+            for i in 1 2 3; do o/bin/dmgbuild -s paket/dmg_ayar.py VelanyaCraft VelanyaCraft-Mac.dmg && break; sleep 5; done
+            hdiutil verify VelanyaCraft-Mac.dmg
+            open VelanyaCraft-Mac.dmg; sleep 12; mkdir goruntu; screencapture -x goruntu/dmg.png || true
+            codesign --verify --deep --strict /Volumes/VelanyaCraft/VelanyaCraft.app
+            var dmg || gh release upload $V VelanyaCraft-Mac.dmg || var dmg
+            git config user.name deneme; git config user.email deneme@example.com
+            git checkout -q --orphan sonuc-dmg-${{ matrix.os }}; git rm -rfq --cached .; git add -f goruntu; git commit -qm sonuc; git push -qf origin HEAD || true
+          fi
+          if var pkg; then exit 0; fi
           mkdir betik; cat > betik/postinstall <<'X'
           #!/bin/bash
           # Kuran kişinin olsun (oyun kendini güncelleyebilsin) ve kurulunca açılsın
@@ -62,9 +74,3 @@ jobs:
           ls -ld /Applications/VelanyaCraft.app; codesign --verify --deep --strict /Applications/VelanyaCraft.app
           pgrep -fl VelanyaCraft.app; pkill -f VelanyaCraft.app || true
           var pkg || gh release upload $V VelanyaCraft-Mac.pkg || var pkg
-          if ! var dmg; then
-            ln -s /Applications kok/Applications
-            for i in 1 2 3; do hdiutil create -volname VelanyaCraft -srcfolder kok -ov -format UDZO VelanyaCraft-Mac.dmg && break; sleep 5; done
-            hdiutil verify VelanyaCraft-Mac.dmg
-            gh release upload $V VelanyaCraft-Mac.dmg || var dmg
-          fi

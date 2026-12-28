@@ -1,0 +1,12 @@
+Unable to import OpenGL.arrays.numpymodule.NumpyHandler: No numpy module present: No module named 'numpy'
+pygame-ce 2.5.9 (SDL 2.32.10, Python 3.12.10)
+0 b'Mesa' b'llvmpipe (LLVM 20.1.6, 256 bits)' b'4.5 (Compatibility Profile) Mesa 25.0.7 (git-35721f1986)'
+64 GL_RGB (GL_RGB) ok
+64 GL_RGBA (GL_RGBA) ok
+256 GL_RGB (GL_RGB) ok
+256 GL_RGBA (GL_RGBA) ok
+4 b'Mesa' b'llvmpipe (LLVM 20.1.6, 256 bits)' b'4.5 (Compatibility Profile) Mesa 25.0.7 (git-35721f1986)'
+64 GL_RGB (GL_RGB) ok
+64 GL_RGBA (GL_RGBA) ok
+256 GL_RGB (GL_RGB) ok
+256 GL_RGBA (GL_RGBA) ok

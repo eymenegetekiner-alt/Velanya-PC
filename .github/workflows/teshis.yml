@@ -1,0 +1,59 @@
+name: Teshis
+on: {push: {branches: [teshis]}}
+permissions: {contents: write}
+jobs:
+  win:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - run: pip install -q pygame-ce PyOpenGL
+      - shell: bash
+        run: |
+          curl -sSfL -o m.7z https://github.com/pal1000/mesa-dist-win/releases/download/25.0.7/mesa3d-25.0.7-release-msvc.7z
+          7z e -y -om m.7z x64/opengl32.dll x64/libgallium_wgl.dll > /dev/null
+      - shell: cmd
+        run: |
+          takeown /f C:\Windows\System32\opengl32.dll
+          icacls C:\Windows\System32\opengl32.dll /grant *S-1-5-32-544:F
+          ren C:\Windows\System32\opengl32.dll opengl32_eski.dll
+          copy /y m\*.dll C:\Windows\System32\
+      - shell: bash
+        run: |
+          mkdir goruntu
+          cat > /tmp/t.py <<'X'
+          import os, sys, faulthandler, ctypes; faulthandler.enable()
+          import pygame
+          pygame.init()
+          for ms in (0, 4):
+              pygame.display.gl_set_attribute(pygame.GL_DEPTH_SIZE, 24)
+              pygame.display.gl_set_attribute(pygame.GL_MULTISAMPLEBUFFERS, 1 if ms else 0); pygame.display.gl_set_attribute(pygame.GL_MULTISAMPLESAMPLES, ms)
+              pygame.display.set_mode((800, 600), pygame.OPENGL | pygame.DOUBLEBUF)
+              from OpenGL.GL import *
+              print(ms, glGetString(GL_VENDOR), glGetString(GL_RENDERER), glGetString(GL_VERSION), flush=True)
+              t = glGenTextures(1); glBindTexture(GL_TEXTURE_2D, t)
+              for sz in (64, 256):
+                  for k in (GL_RGB, GL_RGBA):
+                      b = bytes(sz * sz * (3 if k == GL_RGB else 4))
+                      try: glTexImage2D(GL_TEXTURE_2D, 0, k, sz, sz, 0, k, GL_UNSIGNED_BYTE, b); print(sz, k, "ok", flush=True)
+                      except Exception as e: print(sz, k, repr(e), flush=True)
+          X
+          python /tmp/t.py > goruntu/t.txt 2>&1 || true
+          (timeout 60 python -X faulthandler main.py > goruntu/kaynak.txt 2>&1; echo cikis $? >> goruntu/kaynak.txt) || true
+          git config user.name t; git config user.email t@example.com; git checkout -q --orphan s; git rm -rfq --cached .; git add -f goruntu; git commit -qm s; git push -qf origin HEAD:refs/heads/teshis-win
+  lin:
+    strategy: {fail-fast: false, matrix: {os: [ubuntu-22.04, ubuntu-24.04], v: ["3.11"]}}
+    runs-on: "${{ matrix.os }}"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.11"}
+      - run: |
+          sudo apt-get update -q; sudo apt-get install -y -q xvfb scrot libgles2 libegl1 libgl1 > /dev/null; pip install -q pygame-ce PyOpenGL py-spy; mkdir goruntu
+          cat > /tmp/k.sh <<'X'
+          cd dokunmatik; PYTHONPATH=..:. python -X faulthandler -c "import sys; sys.frozen=True; sys.path.insert(0,'.'); import runpy; runpy.run_path('main.py', run_name='__main__')" > ../goruntu/c.txt 2>&1 &
+          for i in 1 2 3 4; do sleep 12; scrot ../goruntu/$i.png; for p in $(pgrep -f runpy); do sudo env "PATH=$PATH" py-spy dump --pid $p >> ../goruntu/s$i.txt 2>&1; done; done
+          X
+          xvfb-run -a -s "-screen 0 1280x720x24" bash /tmp/k.sh || true
+          git config user.name t; git config user.email t@example.com; git checkout -q --orphan s; git rm -rfq --cached .; git add -f goruntu; git commit -qm s; git push -qf origin HEAD:refs/heads/teshis-${{ matrix.os }}

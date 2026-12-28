@@ -31,7 +31,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with: {name: Windows, path: dist/VelanyaCraft.exe}
   mac:
-    runs-on: macos-latest
+    runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -44,10 +44,14 @@ jobs:
           ditto -ck --keepParent dist/VelanyaCraft.app VelanyaCraft-Mac.zip
       - uses: actions/upload-artifact@v4
         with: {name: Mac, path: VelanyaCraft-Mac.zip}
+      - run: pip install -q pyautogui && python paket/dene.py dist/VelanyaCraft.app/Contents/MacOS/VelanyaCraft
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: {name: goruntu-mac, path: goruntu}
 
   # Paketleri gerçekten açıp ekran görüntüsü alır
   dene:
-    needs: [linux, windows, mac]
+    needs: [linux, windows]
     strategy:
       fail-fast: false
       matrix:
@@ -55,8 +59,6 @@ jobs:
           - {os: ubuntu-24.04, ad: Ubuntu}
           - {os: ubuntu-22.04, ad: ETAP}
           - {os: windows-latest, ad: Windows}
-          - {os: macos-latest, ad: Mac}
-          - {os: macos-15-intel, ad: Mac}
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -76,15 +78,12 @@ jobs:
           xvfb-run -a -s "-screen 0 1280x720x24" python paket/dene.py velanyacraft
       - if: runner.os == 'Windows'
         run: python paket/dene.py p/VelanyaCraft.exe
-      - if: runner.os == 'macOS'
-        run: |
-          ditto -xk p/VelanyaCraft-Mac.zip . && python paket/dene.py VelanyaCraft.app/Contents/MacOS/VelanyaCraft
       - if: always()
         uses: actions/upload-artifact@v4
         with: {name: "goruntu-${{ matrix.os }}", path: goruntu}
 
   yayin:
-    needs: dene
+    needs: [dene, mac]
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     steps:

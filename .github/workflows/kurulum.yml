@@ -5,7 +5,7 @@ on:
   workflow_run: {workflows: [Paketler], types: [completed], branches: [main]}
   push:
     branches: [main]
-    paths: [.github/workflows/kurulum.yml, paket/kurulum.iss, "paket/dmg*"]
+    paths: [.github/workflows/kurulum.yml, paket/kurulum.iss, paket/dene_kurulum.py, "paket/dmg*"]
 permissions:
   contents: write
 env: {GH_TOKEN: "${{ github.token }}", GH_REPO: "${{ github.repository }}"}
@@ -35,6 +35,11 @@ jobs:
           if (!(Test-Path "C:\Oyunlarim\Velanya\VelanyaCraft.exe")) { throw "secilen klasore kurulmadi" }
           Start-Process -Wait "C:\Oyunlarim\Velanya\unins000.exe" '/VERYSILENT'
           "kurulum ve kaldirma tamam"
+          pip install -q pyautogui; python paket/dene_kurulum.py; if ($LASTEXITCODE) { exit 1 }
+      - if: always() && env.VAR != '1'
+        run: |
+          git config user.name deneme; git config user.email deneme@example.com
+          git checkout -q --orphan sonuc-kurulum; git rm -rfq --cached .; git add -f goruntu; git commit -qm sonuc; git push -qf origin HEAD || true
       - if: env.VAR != '1'
         run: gh release upload $V VelanyaCraft-Setup.exe --clobber
   mac:

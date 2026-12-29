@@ -23,4 +23,11 @@ if MAC:
     app = BUNDLE(c, name="VelanyaCraft.app", icon=simge, bundle_identifier="org.velanya.velanyacraft", version="1.0." + s,
                  info_plist={"NSHighResolutionCapable": False, "CFBundleShortVersionString": "1.0." + s, "LSMinimumSystemVersion": "10.13", "NSLocalNetworkUsageDescription": "Çok oyunculu odalar için."})
 else:
-    exe = EXE(pyz, a.scripts, a.binaries, a.datas, name="VelanyaCraft", console=False, upx=False, icon=simge if sys.platform == "win32" else None)
+    vi = None
+    if sys.platform == "win32":                              # kurulum sihirbazı yüklü sürümü buradan okur
+        from PyInstaller.utils.win32.versioninfo import VSVersionInfo, FixedFileInfo, StringFileInfo, StringTable, StringStruct, VarFileInfo, VarStruct
+        n = int(open(os.path.join(KOK, "surum.py"), encoding="utf-8").read().split("SURUM = ")[1].split()[0])
+        vi = VSVersionInfo(ffi=FixedFileInfo(filevers=(1, 0, n, 0), prodvers=(1, 0, n, 0)),
+                           kids=[StringFileInfo([StringTable("041f04b0", [StringStruct("ProductName", "VelanyaCraft"), StringStruct("FileDescription", "VelanyaCraft"), StringStruct("FileVersion", "1.0.%d" % n), StringStruct("ProductVersion", "1.0.%d" % n)])]),
+                                 VarFileInfo([VarStruct("Translation", [0x041f, 1200])])])
+    exe = EXE(pyz, a.scripts, a.binaries, a.datas, name="VelanyaCraft", console=False, upx=False, icon=simge if sys.platform == "win32" else None, version=vi)

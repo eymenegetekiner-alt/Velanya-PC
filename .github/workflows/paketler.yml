@@ -32,7 +32,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with: {name: Windows, path: dist/VelanyaCraft.exe}
   mac:
-    runs-on: macos-15
+    runs-on: macos-15-intel
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5

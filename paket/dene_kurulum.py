@@ -33,7 +33,7 @@ q = ac(); cek("6_eski_surum")                                # Güncelle, Onar, 
 p.press("enter"); time.sleep(2); cek("7_guncelle"); p.press("enter"); time.sleep(14)
 subprocess.call(["taskkill", "/f", "/im", "VelanyaCraft-Setup.tmp"]); subprocess.call(["taskkill", "/f", "/im", "VelanyaCraft-Setup.exe"])
 assert os.path.exists(EXE), "guncellenmedi"
-q = ac(); p.press("down"); time.sleep(1); cek("8_kaldir_secili"); p.press("enter"); time.sleep(2); cek("9_soru")
+q = ac(); p.click(330, 285); time.sleep(1); cek("8_kaldir_secili"); p.press("enter"); time.sleep(2); cek("9_soru")
 p.press("enter"); time.sleep(12); cek("10_kaldirildi"); p.press("enter"); time.sleep(3)
 assert not os.path.exists(EXE), "kaldirilmadi"
 print("sihirbaz tamam", q.poll())

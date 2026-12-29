@@ -1118,6 +1118,9 @@ class Camera:
 
     def place(self, x, h, z, dist_, ok):
         """Kamera noktası ve baktığı nokta; duvara girmeden."""
+        h += YUK[0]
+        if hayalet_dis():
+            ok = lambda x, h, z: h > 3
         c, n = math.cos(self.yaw), math.sin(self.yaw)
         cp, sp = math.cos(self.pitch), math.sin(self.pitch)
         if self.first:
@@ -2210,7 +2213,7 @@ class City:
                 cam, look = CAM.place(c.x, g + 20, c.y, 104 + abs(c.v) * .05, ok)
             fov = 58 + abs(c.v) * .03
         else:
-            cam, look = CAM.place(self.x, g + YUK[0] + 22.5 * BOY[0], self.y, 46 * max(.6, BOY[0]), ok)
+            cam, look = CAM.place(self.x, g + 22.5 * BOY[0], self.y, 46 * max(.6, BOY[0]), ok)
             fov = 60 + max(0, self.v - WALK) * .12
         self.scene3d(cam, look, fov)
 
@@ -2256,7 +2259,7 @@ class City:
             else:
                 q.draw3d()
         if me:
-            R.person(0, MYPAL, self.x, gy + YUK[0], self.y, self.ang, self.walk, self.amp)
+            R.person(0, MYPAL, self.x, gy, self.y, self.ang, self.walk, self.amp)
         if minutes is None:
             mp_draw3d(ground_h)
         if snow:
@@ -2770,9 +2773,9 @@ class Station:
             self.v = 0
         x, y = self.x + math.cos(self.ang) * self.v * dt, self.y + math.sin(self.ang) * self.v * dt
         if not self.blocked(x, self.y):
-            self.x = clamp(x, 16, 1056)
+            self.x = clamp(x, *((-60, 1160) if DUVAR[0] else (16, 1056)))
         if not self.blocked(self.x, y):
-            self.y = clamp(y, 224, 626)
+            self.y = clamp(y, *((-120, 700) if DUVAR[0] else (224, 626)))
         self.amp = clamp(self.v / RUN, 0, 1) ** .7
         self.walk += dt * self.v * (.30 if self.v < 60 else .20)
         for p in self.people:
@@ -3008,13 +3011,14 @@ class Train:
             self.amp = 0.
         else:
             a = CAM.move()
-            self.v2 += ((WALK * 1.4 if a is not None else 0) - self.v2) * min(1, dt * 9)
+            self.v2 += ((WALK * 1.4 * min(HIZ[0], 4) * (2 if DUVAR[0] else 1) if a is not None else 0) - self.v2) * min(1, dt * 9)
             if a is not None:
                 self.ang = turn(self.ang, a, dt * 11)
             elif self.v2 < 1:
                 self.v2 = 0
-            self.x = clamp(self.x + math.cos(self.ang) * self.v2 * dt, 14, self.LEN - 14)
-            w = 9 if 424 < self.x < 836 and self.LEN > 900 else self.WID
+            q = 1500 if DUVAR[0] else -14                    # hayalet trenin dışına da çıkar
+            self.x = clamp(self.x + math.cos(self.ang) * self.v2 * dt, -q, self.LEN + q)
+            w = 900 if DUVAR[0] else 9 if 424 < self.x < 836 and self.LEN > 900 else self.WID
             self.z = clamp(self.z + math.sin(self.ang) * self.v2 * dt, -w, w)
             self.amp = min(.65, self.v2 / 50)
             self.walk += dt * self.v2 * .3
@@ -3053,6 +3057,13 @@ class Train:
             if a < 6500 and a + E3.SC_LEN > -4200:
                 R.mesh(self.out, a)
         R.env(inn, (4000, 9000))
+        if hayalet_dis():
+            R.env(out, (1600, 5200))
+            for i in range(4):
+                R.mesh(vagon(i == 3, self.t["hizli"]), i * 345 - 60, -8, 0, 0, (.94, .96, .99) if self.t["hizli"] else (.74, .20, .17))
+            if not CAM.first:
+                R.person(0, MYPAL, self.x, 0, self.z, self.ang, self.walk, self.amp)
+            return
         R.mesh(Train.inner[self.t["hizli"]])
         for q, p in self.pas.items():
             if abs(q[0] - cam[0]) < 330:
@@ -3571,6 +3582,8 @@ class Airport:
         return bool(t) and abs(self.px - U3.STAND) < 2 and (not t.get("gelis") or time.time() >= t["gelis"])
 
     def blocked(self, x, y):
+        if DUVAR[0]:
+            return False
         if abs(self.px - U3.STAND) < 300 and self.px - 262 < x < self.px + 262 and U3.PZ - 32 < y < U3.PZ + 34:
             return True
         if 1232 < x < 1388 and y > 4:
@@ -4034,6 +4047,12 @@ class Flight(Train):
         elif self.left < 9:
             R.mesh(a["mesh"], self.v / KMH * self.left * .5 - 600, -alt - 36, 700)
         R.env(inn, (4000, 9000))
+        if hayalet_dis():
+            R.env(out, (4000, 13500))
+            R.mesh(a["plane"], self.LEN / 2, -24, 0, 0, (.96, .97, .99))
+            if not CAM.first:
+                R.person(0, MYPAL, self.x, 0, self.z, self.ang, self.walk, self.amp)
+            return
         R.mesh(Flight.cabin)
         for q, p in self.pas.items():
             if abs(q[0] - cam[0]) < 260:
@@ -4855,6 +4874,9 @@ class House:
         for ax, az in ((dx, 0.), (0., dz)):                   # önce x, sonra z: duvar boyunca kayar
             x, z = self.x + ax, self.y + az
             f = self.step(x, z)
+            if DUVAR[0]:
+                self.x, self.y = x, z
+                continue
             if f is not None:
                 self.f, self.x, self.y = f, x, z
         self.floor += (self.height(self.x) - self.floor) * min(1, dt * 14)
@@ -4948,6 +4970,8 @@ class Ferry(Train):
         ui.title = "Gemi Büfesi"
 
     def blocked(self, x, z):
+        if DUVAR[0]:
+            return abs(x) > 2500 or abs(z) > 1500
         if x < G3.STERN + 8 or x > G3.BOW - 30 or abs(z) > G3.half(x) - 8:
             return True
         if G3.SX0 - 5 < x < G3.SX1 + 5:
@@ -4978,7 +5002,7 @@ class Ferry(Train):
         else:
             k = KEYS()
             a = CAM.move()
-            fast = RUN if k[pygame.K_LSHIFT] or k[pygame.K_RSHIFT] else WALK * 1.4
+            fast = min(HIZ[0], 3) * RUN if k[pygame.K_LSHIFT] or k[pygame.K_RSHIFT] else WALK * 1.4
             self.v2 += ((fast if a is not None else 0) - self.v2) * min(1, dt * 9)
             if a is not None:
                 self.ang = turn(self.ang, a, dt * 11)
@@ -6209,7 +6233,7 @@ BARISTA = make_pal(((150, 90, 60), SKINS[1], HAIRS[2]), PANTS[1], SHOES[0])
 
 
 # ------------------------------------------------------------------ giriş
-HELP = ("FARE: etrafa bak       W A S D: yürü, araba sür       SHIFT: koş       BOŞLUK: el freni\n"
+HELP = ("FARE: etrafa bak       W A S D: yürü, araba sür       SHIFT: koş       BOŞLUK: zıpla, el freni\n"
         "E: konuş, kapıdan gir       F: arabaya bin / in       H: korna       V: göz / arka kamera\n"
         "T veya sol tık: telefon       M: harita       O: şehirden çık       F11: tam ekran       ESC: menü")
 
@@ -6456,7 +6480,8 @@ def settings_menu(at=None):
 # ------------------------------------------------------------------ gizli hile menüsü
 HIZ, ARABA, OYUN, BOY, HERKES, SAAT = [1], [1], [1.], [1.], [1.], [1.]   # çarpanlar
 DUVAR, UC, KAR, YUK = [False], [False], [False], [0.]        # duvardan geç, uç, kar, uçuş yüksekliği
-HILE_TUS = -77
+DUS = [0.]                                                  # zıplama ve düşme hızı
+HILE_TUS, UC_TUS = -77, -78
 
 
 def sade(s):
@@ -6599,6 +6624,49 @@ def hile_bitir():
     toast("Neredeyse vardın!", GREEN)
 
 
+_vagon = {}
+
+
+def vagon(on, hizli):
+    """Trenin dıştan görünüşü (hayalet moduyla dışarı çıkınca)."""
+    if (on, hizli) not in _vagon:
+        _vagon[on, hizli] = E3.wagon_mesh(on, hizli)
+        R.bound = None
+    return _vagon[on, hizli]
+
+
+def hayalet_dis():
+    """Hayalet duvarların dışında mı? (kamera da serbest kalır)"""
+    S = scene
+    if not DUVAR[0] or isinstance(S, House):
+        return False
+    if isinstance(S, Ferry):
+        return not (G3.SX0 < S.x < G3.SX1 and abs(S.z) < G3.SZ and YUK[0] < 9)
+    if isinstance(S, Train):
+        return not S.sit and not (0 < S.x < S.LEN and abs(S.z) < (18 if isinstance(S, Flight) else 24) and YUK[0] < 9)
+    return True
+
+
+def hayalet_cik():
+    """Evin ya da istasyonun duvarından çıkan şehre çıkar."""
+    global scene
+    S = scene
+    if DUVAR[0] and (isinstance(S, House) and not (-4 < S.x < E3D.X + 4 and -4 < S.y < E3D.Z + 4) or isinstance(S, Station) and not (-14 < S.x < 1114 and -60 < S.y < 654)):
+        scene = City()
+        b = scene.find("ev" if isinstance(S, House) else "istasyon")
+        if b:
+            scene.x, scene.y = b["door"][0], b["door"][1] + 14
+        return True
+
+
+def hayalet():
+    """Hayalet modu: uçma ve duvardan geçme birlikte."""
+    UC[0] = DUVAR[0] = not (UC[0] and DUVAR[0])
+    play("ok")
+    hile_kapa_duvar()
+    toast("Hayalet oldun! Duvarlardan geç, trenin bile dışına çık." if UC[0] else "Hayalet modu kapandı.", GOLD)
+
+
 def hile_kapa_duvar():
     """Binanın içinde kaldıysa en yakın kapıya çıkarır."""
     S = scene
@@ -6608,6 +6676,15 @@ def hile_kapa_duvar():
             d = min((b["door"] for b in S.b), key=lambda q: dist(q, (o.x, o.y)))
             S.drive = None
             S.x, S.y = d[0], d[1] + 14
+    elif not DUVAR[0] and isinstance(S, (Ferry, House)):     # en yakın boş yere
+        ev = isinstance(S, House)
+        bos = (lambda x, y: S.step(x, y) is not None) if ev else (lambda x, y: not S.blocked(x, y))
+        x0, y0 = (S.x, S.y) if ev else (S.x, S.z)
+        q = next(((x0 + math.cos(o * .52) * d, y0 + math.sin(o * .52) * d) for d in range(0, 3000, 6) for o in range(12) if bos(x0 + math.cos(o * .52) * d, y0 + math.sin(o * .52) * d)), None)
+        if q and ev:
+            S.x, S.y = q
+        elif q:
+            S.x, S.z = q
     elif isinstance(S, Station) and S.blocked(S.x, S.y):
         S.x, S.y = 620, 300
 
@@ -6618,7 +6695,7 @@ class Hile:
 
     def __init__(self):
         self.acik = self.yaz = False
-        self.q, self.off, self.t0, self.f = "", 0., 0., {}
+        self.q, self.off, self.t0, self.t1, self.f = "", 0., 0., 0., {}
 
     # ------------------------------------------------------------ içerik
     def ac(self, v=None):
@@ -6646,7 +6723,7 @@ class Hile:
                 q[0] = l[(l.index(q[0]) + 1) % len(l)] if q[0] in l else l[0]
                 play("ok")
             return ad, f, "x%g" % q[0]
-        o = [("HAREKET", None, ""), sec("Süper hız (yürüme)", HIZ, [1, 2, 4, 8]), ac("Uçma", UC, son=hile_kapa_duvar), ac("Duvardan geçme", DUVAR, son=hile_kapa_duvar),
+        o = [("HAREKET", None, ""), sec("Süper hız (yürüme)", HIZ, [1, 2, 4, 8]), ("Hayalet modu", hayalet, "AÇIK" if UC[0] and DUVAR[0] else "kapalı"), ("Uçma", self.uc, "AÇIK" if UC[0] else "kapalı"), ac("Duvardan geçme", DUVAR, son=hile_kapa_duvar),
              ("KENDİN", None, ""), ac("Ölümsüzlük", CAN, True), ac("Araba bana çarpmasın", KAZA, True), sec("Boyum (dev, minik)", BOY, [1., 2., 4., .4]), sec("Herkesin boyu", HERKES, [1., 2., 4., .4]),
              ("ARABA", None, ""), sec("Araba hızı", ARABA, [1, 2, 3]), ac("Sonsuz benzin", BENZIN, True)]
         o += [("Araba ver: " + n, (lambda n=n: hile_araba(n)), "") for n in CARS]
@@ -6715,6 +6792,12 @@ class Hile:
         if e.type == pygame.KEYDOWN and e.key == pygame.K_LSHIFT:
             self.t0 = time.time()
             return self.yaz
+        if e.type == pygame.KEYDOWN and e.key == pygame.K_SPACE and not self.yaz and self.yuruyor():
+            if time.time() - self.t1 < .3:                   # iki kez BOŞLUK: uç
+                self.uc()
+                self.t1 = 0.
+            else:
+                self.t1 = time.time()
         if e.type == pygame.KEYUP:
             if e.key == pygame.K_LSHIFT and time.time() - self.t0 < .28 and not self.yaz:   # kısa bas: menü, basılı tut: koş
                 self.ac()
@@ -6769,22 +6852,57 @@ class Hile:
                 self.bas(p)
         return True
 
+    def yuruyor(self):
+        """Ayakta gezilen sahne mi (zıplanır, uçulur)?"""
+        return isinstance(scene, (Station, House, Airport)) or isinstance(scene, Train) and not scene.sit or isinstance(scene, City) and not scene.drive and not scene.ride
+
+    def tavan(self):
+        """En çok ne kadar yükselinir: içeride tavana, hayalette ve dışarıda göğe kadar."""
+        S = scene
+        if DUVAR[0] and not isinstance(S, House):
+            return 900.
+        if isinstance(S, Ferry):
+            return 7. if G3.SX0 < S.x < G3.SX1 and abs(S.z) < G3.SZ else 900.
+        return 72. if isinstance(S, Station) else 12. if isinstance(S, House) else 2.5 if isinstance(S, Flight) else 5. if isinstance(S, Train) else 900.
+
+    def uc(self):
+        UC[0] = not UC[0]
+        play("ok")
+        hile_kapa_duvar()
+        toast(("Uçuyorsun! " + ("YUKARI ve AŞAĞI düğmelerini basılı tut." if TOUCHY else "BOŞLUK yukarı, C aşağı. Kapatmak için BOŞLUK'a iki kez bas.")) if UC[0] else "Uçma kapandı.", GOLD)
+
     def dugmeler(self):
-        """Dokunmatikte sağ üstteki HİLE düğmesi ve uçarken yukarı aşağı."""
-        o = [("HİLE", W - 46, 256 if isinstance(scene, City) else 186, 34, HILE_TUS, False, RED)] if self.var() else []
-        if UC[0] and isinstance(scene, City) and not scene.drive and not scene.ride:
-            o += [("YUKARI", W - 314, H - 78, 44, pygame.K_SPACE, True, BLUE), ("AŞAĞI", W - 412, H - 78, 44, pygame.K_c, True, BLUE)]
+        """Dokunmatikte ZIPLA, sağ üstteki HİLE ve UÇ, uçarken yukarı aşağı."""
+        o, y = [], 256 if isinstance(scene, City) else 200 if isinstance(scene, Train) else 186
+        w = self.yuruyor()
+        x = W - 306 if isinstance(scene, Train) else W - 204     # yolculukta orada UYU düğmesi var
+        if self.var():
+            o.append(("HİLE", W - 46, y, 34, HILE_TUS, False, RED))
+            if w:
+                o.append(("UÇMA KAPAT" if UC[0] else "UÇ", W - 46, y + 78, 34, UC_TUS, False, GREEN if UC[0] else BLUE))
+        if w and UC[0]:
+            o += [("YUKARI", x, H - 78, 46, pygame.K_SPACE, True, BLUE), ("AŞAĞI", x - 102, H - 78, 46, pygame.K_c, True, BLUE)]
+        elif w:
+            o.append(("ZIPLA", x, H - 78, 46, pygame.K_SPACE, True, BLUE))
         return o
 
     def update(self, dt):
-        S = scene
-        if isinstance(S, City) and UC[0] and not S.drive and not S.ride and not ui:
-            k = globals().get("keys", pygame.key.get_pressed)()
-            YUK[0] = clamp(YUK[0] + (k[pygame.K_SPACE] - k[pygame.K_c]) * 90 * dt, 0, 900)
-        elif isinstance(S, City) and not S.drive and not S.ride:
-            YUK[0] = max(0., YUK[0] - 260 * dt)              # uçma kapandı: yere in
-        else:
-            YUK[0] = 0.
+        if hayalet_cik() or not self.yuruyor():
+            YUK[0] = DUS[0] = 0.
+            return
+        k = globals().get("keys", pygame.key.get_pressed)()
+        bas = k[pygame.K_SPACE] and not ui
+        if UC[0]:
+            DUS[0] = 0.
+            YUK[0] = clamp(YUK[0] + (bas - (k[pygame.K_c] and not ui)) * 90 * dt, 0, max(self.tavan(), YUK[0] - 260 * dt))
+            return
+        if bas and YUK[0] <= 0:
+            DUS[0] = min(92., math.sqrt(500 * self.tavan()))
+        if YUK[0] > 0 or DUS[0] > 0:
+            DUS[0] = max(-300., DUS[0] - 250 * dt)
+            YUK[0] += DUS[0] * dt
+            if YUK[0] <= 0:
+                YUK[0] = DUS[0] = 0.
 
     # ------------------------------------------------------------ çizim
     def draw(self, s):
@@ -6828,7 +6946,7 @@ class Hile:
             h = max(30, c.h * c.h // (len(l) * self.RH))
             pygame.draw.rect(s, (150, 100, 115), (c.right - 4, c.y + (c.h - h) * self.off / (len(l) * self.RH - c.h), 4, h), border_radius=2)
         if not TOUCHY:
-            text(s, "SHIFT kapat, sağ tuşla bak" + (", SPACE/C uç" if UC[0] else ""), (r.x + 4, r.bottom + 4), 13, GREY)
+            text(s, "SHIFT kapat, sağ tuşla bak" + (", BOŞLUK/C uç" if UC[0] else ""), (r.x + 4, r.bottom + 4), 13, GREY)
 
 
 HILE = Hile()
@@ -6852,7 +6970,7 @@ _kisi = E3.Renderer.person
 
 
 def _boylu(self, kind, pal, x, h, z, ang, ph=0., amp=0., sit=0., hold=0., s=1.):
-    _kisi(self, kind, pal, x, h, z, ang, ph, amp, sit, hold, s * (BOY[0] if pal is MYPAL else HERKES[0]))
+    _kisi(self, kind, pal, x, h + (YUK[0] if pal is MYPAL else 0.), z, ang, ph, amp, sit, hold, s * (BOY[0] if pal is MYPAL else HERKES[0]))
 
 
 E3.Renderer.person = _boylu

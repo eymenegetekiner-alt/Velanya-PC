@@ -26,9 +26,9 @@ jobs:
         run: |
           & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" /Q paket\kurulum.iss; if ($LASTEXITCODE) { exit 1 }
           Start-Process -Wait .\VelanyaCraft-Setup.exe '/VERYSILENT /SUPPRESSMSGBOXES /TASKS=masaustu'
-          $k = "$env:LOCALAPPDATA\Programs\VelanyaCraft"; Get-ChildItem $k
+          $k = "$env:ProgramFiles\VelanyaCraft"; Get-ChildItem $k; icacls $k; if (!((icacls $k) -match "BUILTIN\\Users:.*\(M\)")) { throw "yazma izni yok" }
           if ((Get-FileHash "$k\VelanyaCraft.exe").Hash -ne (Get-FileHash VelanyaCraft.exe).Hash) { throw "kurulan dosya farkli" }
-          if (!(Test-Path "$([Environment]::GetFolderPath('Desktop'))\VelanyaCraft.lnk")) { throw "masaustu kisayolu yok" }
+          if (!(Test-Path "$([Environment]::GetFolderPath('CommonDesktopDirectory'))\VelanyaCraft.lnk")) { throw "masaustu kisayolu yok" }
           Start-Process -Wait "$k\unins000.exe" '/VERYSILENT'; Start-Sleep 3
           if (Test-Path "$k\VelanyaCraft.exe") { throw "kaldirilamadi" }
           Start-Process -Wait .\VelanyaCraft-Setup.exe '/VERYSILENT /SUPPRESSMSGBOXES /DIR="C:\Oyunlarim\Velanya"'

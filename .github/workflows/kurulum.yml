@@ -17,7 +17,7 @@ jobs:
       - uses: actions/checkout@v4
       - run: |
           V=$(gh release view --json tagName -q .tagName); echo "V=$V" >> $GITHUB_ENV; echo "SURUM=${V#v}" >> $GITHUB_ENV
-          if gh release view $V --json assets -q '.assets[].name' | grep -q Setup.exe; then echo "VAR=1" >> $GITHUB_ENV; exit 0; fi
+          if [ "$GITHUB_EVENT_NAME" = workflow_run ] && gh release view $V --json assets -q '.assets[].name' | grep -q Setup.exe; then echo "VAR=1" >> $GITHUB_ENV; exit 0; fi
           gh release download $V -p VelanyaCraft.exe
           pip install -q pillow; python -c "from PIL import Image; Image.open('paket/simge.png').save('paket/simge.ico', sizes=[(16,16),(32,32),(48,48),(256,256)])"
           choco install innosetup -y --no-progress > /dev/null
@@ -31,9 +31,12 @@ jobs:
           if (!(Test-Path "$([Environment]::GetFolderPath('Desktop'))\VelanyaCraft.lnk")) { throw "masaustu kisayolu yok" }
           Start-Process -Wait "$k\unins000.exe" '/VERYSILENT'; Start-Sleep 3
           if (Test-Path "$k\VelanyaCraft.exe") { throw "kaldirilamadi" }
+          Start-Process -Wait .\VelanyaCraft-Setup.exe '/VERYSILENT /SUPPRESSMSGBOXES /DIR="C:\Oyunlarim\Velanya"'
+          if (!(Test-Path "C:\Oyunlarim\Velanya\VelanyaCraft.exe")) { throw "secilen klasore kurulmadi" }
+          Start-Process -Wait "C:\Oyunlarim\Velanya\unins000.exe" '/VERYSILENT'
           "kurulum ve kaldirma tamam"
       - if: env.VAR != '1'
-        run: gh release upload $V VelanyaCraft-Setup.exe
+        run: gh release upload $V VelanyaCraft-Setup.exe --clobber
   mac:
     strategy:
       fail-fast: false

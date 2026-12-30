@@ -2961,7 +2961,8 @@ class Train:
         if self.at_cafe():
             return "Kafe: bir şey al", self.cafe
         self.seat_names()
-        q = min([q for q in self.seats if q not in self.pas] or [(9e9, 0)], key=lambda q: dist((self.x + math.cos(CAM.yaw) * 6, self.z + math.sin(CAM.yaw) * 10), q))
+        dolu = [(g["x"], g["y"]) for p, g in mp_here() if p["sit"]]    # arkadaşının oturduğu koltuk
+        q = min([q for q in self.seats if (q not in self.pas or not mp_bos(*q)) and all(dist(q, p) > 5 for p in dolu)] or [(9e9, 0)], key=lambda q: dist((self.x + math.cos(CAM.yaw) * 6, self.z + math.sin(CAM.yaw) * 10), q))
         if dist((self.x, self.z), q) < 26:
             def sit():
                 self.sit = q
@@ -6125,6 +6126,7 @@ def mp_tick(dt):
             play("ok")
             toast(e[1] + (" odaya girdi." if e[0] == "gir" else " odadan çıktı."), GREEN if e[0] == "gir" else GREY)
     if not NET.on:
+        _yerler.clear()
         return
     NET.send(mp_mine())
     if NET.time is not None and not NET.host and not isinstance(scene, Title):    # gece ve gündüz herkeste aynı
@@ -6150,6 +6152,8 @@ def mp_tick(dt):
         g["v"] += (v - g["v"]) * min(1, dt * 8)
         g["amp"] = clamp(g["v"] / RUN, 0, 1) ** .7 if g["v"] > 3 else 0.
         g["walk"] += dt * g["v"] * (.30 if g["v"] < 60 else .20)
+    _yerler[:] = [(g["x"], g["y"]) for q, g in mp_here() if not q["car"]]
+    mp_it(dt)
 
 
 def mp_here():
@@ -6158,8 +6162,53 @@ def mp_here():
     return [(q, _ghost[i]) for i, q in NET.players.items() if key and q["yer"] == key and i in _ghost] if NET.on else []
 
 
+def mp_bos(x, y):
+    """Orada arkadaşın yoksa True: yolcu ve yayalar her cihazda ayrı, arkadaşının içinde durmasınlar."""
+    return all((x - a) ** 2 + (y - b) ** 2 > 42 for a, b in _yerler)
+
+
+def npc_person(kind, pal, x, y, z, *a, **k):
+    if not _yerler or pal is MYPAL or mp_bos(x, z):
+        _person(kind, pal, x, y, z, *a, **k)
+
+
+_yerler = []                         # benimle aynı yerdeki arkadaşların yeri
+_person, R.person = R.person, npc_person
+
+
+def mp_it(dt):
+    """Trende, uçakta, gemide herkes aynı kapıdan biner: iç içe duranlar yavaşça ayrılır."""
+    s = scene
+    if not isinstance(s, Train) or s.sit or DUVAR[0]:
+        return
+    for i, q in NET.players.items():
+        g = _ghost.get(i)
+        if not g or q["sit"] or q["yer"] != mp_key():
+            continue
+        dx, dz = s.x - g["x"], s.z - g["y"]
+        d = math.hypot(dx, dz)
+        if d >= 11:
+            continue
+        if d < .5:                                           # tam üst üste: biri öne, biri arkaya
+            dx, dz, d = (1. if NET.id > i else -1.), .3, 1.
+        k = min(11 - d, 30 * dt) / d
+        x, z = s.x + dx * k, s.z + dz * k
+        if isinstance(s, Ferry):
+            if not s.blocked(x, s.z):
+                s.x = x
+            if not s.blocked(s.x, z):
+                s.z = z
+        else:
+            w = 9 if 424 < x < 836 and s.LEN > 900 else s.WID
+            s.x, s.z = clamp(x, 14, s.LEN - 14), clamp(z, -w, w)
+
+
 def mp_draw3d(h=lambda x, y: 0.):
     l = mp_here()
+    s = scene
+    if CAM.first or getattr(s, "sit", None):                 # gözüm arkadaşımın kafasının içinde kalmasın
+        me = (getattr(s, "sit", None) or (s.x, s.z)) if isinstance(s, Train) else (getattr(s, "x", 9e9), getattr(s, "y", 9e9))
+        l = [(q, g) for q, g in l if q["car"] or dist(me, (g["x"], g["y"])) > 6]
     if not l:
         return
     R.shadows([(g["x"], h(g["x"], g["y"]) + .1, g["y"], *((38, 19) if q["car"] else (9, 9)), g["a"]) for q, g in l if not q["sit"]])
@@ -6167,7 +6216,8 @@ def mp_draw3d(h=lambda x, y: 0.):
         if q["car"]:
             R.mesh(R.car(q["car"]), g["x"], h(g["x"], g["y"]), g["y"], g["a"], [v / 255 for v in q["col"]])
         else:
-            R.person(g["kind"], g["pal"], g["x"], h(g["x"], g["y"]), g["y"], g["a"], g["walk"], g["amp"], sit=1. if q["sit"] else 0.)
+            o = 1.4 if q["sit"] else 0.                      # koltuğa yaslansın
+            _person(g["kind"], g["pal"], g["x"] - o * math.cos(g["a"]), h(g["x"], g["y"]), g["y"] - o * math.sin(g["a"]), g["a"], g["walk"], g["amp"], sit=1. if q["sit"] else 0.)
 
 
 def mp_names(s):

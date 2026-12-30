@@ -9,7 +9,7 @@ from urllib.parse import urlsplit
 
 SUNUCU = ["wss://broker.hivemq.com:8884/mqtt", "wss://broker.emqx.io:8084/mqtt"]
 BIZIM = "Bizim Oda"
-MAXP = 20
+MAXP = 12
 HIZ = 1 / 7                                                  # yer en sık bu arayla gider
 KALP = 1.2                                                   # hiç kıpırdamasa da bu arayla "buradayım" der
 SUS = 9                                                      # bu kadar saniye ses gelmeyen çıkmış sayılır

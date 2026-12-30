@@ -21,6 +21,11 @@
 - **Windows:** OYNA.bat. Python yoksa PythonSetup.exe açılır (yaklaşık 2 GB, kaynağı: https://github.com/eymenegetekiner-alt/python-setup).
 - **Mac, Linux:** `sh OYNA.sh`. Linux'ta Python yoksa apt ile kurar.
 
+## Çok oyunculu
+İnternetten oynanır, aynı Wi-Fi gerekmez. Ana menü > **Çok oyunculu**: aynı oda adını yazan herkes buluşur (bilgisayar, telefon, tablet, akıllı tahta).
+Bağlantı WebSocket ile, herkese açık ücretsiz MQTT sunucuları (HiveMQ, EMQX) üzerindendir; ad ve yer bilgisi şifreli gider.
+Şifresiz odaya adını bilen herkes girebilir, arkadaşlarınla oynarken şifre koy.
+
 ## Tuşlar
 W A S D: yürü, araba sür. SHIFT: koş. Fare: etrafa bak. E: konuş, kapıdan gir. F: arabaya bin, in.
 T: telefon. M: harita. O: şehirden çık. V: kamera. F11: tam ekran. ESC: menü ve ayarlar.

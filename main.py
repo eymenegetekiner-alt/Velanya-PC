@@ -30,7 +30,7 @@ import gemi3d as G3
 import ev3d as E3D
 import kaptan3d as K3
 import ses as SES
-import ag, threading
+import ag
 import guncel
 from surum import SURUM
 from sehirler import TURKIYE, SEHIR, KARLI, KIYI, ISIMLER, SOZLER, ILCE, deniz, km, saat, seferler
@@ -5854,7 +5854,7 @@ def be_captain():
 # ------------------------------------------------------------------ çok oyunculu
 NET = ag.Net()
 MPSET = os.path.join(os.path.dirname(SAVE), "velanya_oda.json")
-MP = dict(ad="", ip="", oda="", son="", sifre={})
+MP = dict(ad="", oda="", son="", sifre={})
 _ghost = {}                          # başka oyuncuların ekrandaki yumuşatılmış yeri
 
 
@@ -5862,7 +5862,7 @@ def mp_load():
     try:
         with open(MPSET, encoding="utf-8") as f:
             d = json.load(f)
-        MP.update(ad=str(d.get("ad", ""))[:14], ip=str(d.get("ip", ""))[:15], oda=str(d.get("oda", ""))[:20], son=str(d.get("son", ""))[:20], sifre=dict(d.get("sifre", {})))
+        MP.update(ad=str(d.get("ad", ""))[:14], oda=str(d.get("oda", ""))[:20], son=str(d.get("son", ""))[:20], sifre=dict(d.get("sifre", {})))
     except (OSError, ValueError, TypeError):
         pass
 
@@ -5977,42 +5977,31 @@ def mp_need_name(then):
     set_ui(TextInput("Kullanıcı adın ne olsun?", "", done, mp_menu, hint="Arkadaşların seni bu adla görecek. Gerçek soyadını yazma."))
 
 
-def mp_join(ip, pw=None):
-    MP["ip"] = ip
-    toast("%s odasına bağlanılıyor..." % ip, GOLD)
-    NET.join(ip, MP["ad"], MP["sifre"].get(ip, "") if pw is None else pw)
+def mp_join(room, pw=None):
+    toast("\"%s\" odasına bağlanılıyor..." % room, GOLD)
+    NET.join(room, MP["ad"], str(MP["sifre"].get(ag.duz(room), "")) if pw is None else pw)
 
 
-def mp_ask_pw(ip, why=""):
-    set_ui(TextInput("Oda şifresi", "", lambda v: mp_join(ip, v) if v else mp_menu(), mp_menu, 16, hint=why or "%s odası şifreli." % ip))
+def mp_ask_pw(room, why=""):
+    set_ui(TextInput("\"%s\" odasının şifresi" % room, "", lambda v: mp_join(room, v) if v else mp_menu(), mp_menu, 16, hint=why or "Bu oda şifreli."))
 
 
 def mp_create():
     def room(v):
-        MP["oda"] = ag.clean_room(v)
-        set_ui(TextInput("\"%s\" odasına şifre koy" % (MP["oda"] or MP["ad"] + " odası"), MP["sifre"].get("benim", ""), done, mp_create, 16,
-                         hint="Başka yerde kullandığın bir şifreyi yazma. Boş bırakırsan herkes girer."))
+        MP["oda"] = ag.clean_room(v) or MP["ad"] + " odası"
+        set_ui(TextInput("\"%s\" odasına şifre koy" % MP["oda"], "", done, mp_create, 16,
+                         hint="Başka yerde kullandığın bir şifreyi yazma. Boş bırakırsan adını bilen herkes girer."))
 
     def done(pw):
-        MP["sifre"]["benim"] = pw
         mp_save()
+        toast("\"%s\" odası açılıyor..." % MP["oda"], GOLD)
         NET.create(MP["ad"], pw, MP["oda"])
     set_ui(TextInput("Odanın adı ne olsun?", MP["oda"], room, mp_menu, 20, hint="Ne istersen yaz. Arkadaşların katılırken aynı adı yazacak."))
 
 
-_auto = [False]
-
-
 def mp_ours():
-    """Bizim oda: 192.168.1.13. Bu cihaz oysa odayı kendisi kurar."""
-    if ag.my_ip() == ag.BIZIM and not NET.host:
-        toast("Bu cihaz %s, bizim odayı sen kuruyorsun." % ag.BIZIM, GOLD)
-        return mp_create()
-    _auto[0] = True                                          # orada yoksa Wi-Fi'da kendisi arar
-    mp_join(ag.BIZIM)
-
-
-_want = [""]
+    """Bizim Oda: oyunu açan herkesin buluştuğu ortak oda."""
+    mp_join(ag.BIZIM, "")
 
 
 def mp_other():
@@ -6022,25 +6011,8 @@ def mp_other():
             return mp_menu()
         MP["son"] = v
         mp_save()
-        if ag.is_ip(v):                                      # IP de yazılabilir
-            return mp_join(v.strip())
-        mp_search()
-        _want[0] = v
-        toast("\"%s\" odası aranıyor..." % v, GOLD)
-    set_ui(TextInput("Katılacağın odanın adı", MP["son"], done, mp_menu, 20, hint="Oda kurulurken ne yazıldıysa onu yaz. Büyük küçük harf fark etmez."))
-
-
-_found = [None]
-
-
-def mp_search():
-    _found[0], _want[0] = None, ""
-
-    def work():
-        r = ag.search()
-        _found[0] = r
-    threading.Thread(target=work, daemon=True).start()
-    toast("Wi-Fi'daki odalar aranıyor...", GOLD)
+        mp_join(v)
+    set_ui(TextInput("Katılacağın odanın adı", MP["son"], done, mp_menu, 20, hint="Arkadaşın ne yazdıysa onu yaz. Büyük küçük harf fark etmez."))
 
 
 def mp_place(q):
@@ -6053,14 +6025,13 @@ def mp_menu():
     if NET.on:
         o = [("%s (%s)" % (q["ad"], mp_place(q)), (lambda i=i: mp_goto(i)), "Yanına git") for i, q in sorted(NET.players.items())]
         info = "Oda: %s\nAdın: %s   Kişi: %d" % (NET.room, NET.ad, len(NET.players) + 1)
-        if NET.host:
-            info += "\nArkadaşların katılırken yazsın: %s" % NET.room
+        info += "\nArkadaşların katılırken yazsın: %s" % NET.room
 
         def out():
             NET.leave()
             _ghost.clear()
-            toast("Odadan çıktın." if not NET.host else "Oda kapandı.")
-        return set_ui(Menu("Çok oyunculu", o + [("Odadan çık" + (" (oda kapanır)" if NET.host else ""), out)], info))
+            toast("Odadan çıktın.")
+        return set_ui(Menu("Çok oyunculu", o + [("Odadan çık", out)], info))
 
     def name():
         def done(v):
@@ -6069,10 +6040,9 @@ def mp_menu():
                 mp_save()
             mp_menu()
         set_ui(TextInput("Kullanıcı adı", MP["ad"], done, mp_menu, hint="Arkadaşların seni bu adla görecek. Gerçek soyadını yazma."))
-    set_ui(Menu("Çok oyunculu", [("Bizim odaya katıl", lambda: mp_need_name(mp_ours), ag.BIZIM), ("Oda oluştur (bu cihazda)", lambda: mp_need_name(mp_create), "şifreli"),
-                                 ("Yeni odaya katıl", lambda: mp_need_name(mp_other), "adını yaz"), ("Odaları ara", lambda: mp_need_name(mp_search), "Wi-Fi"),
-                                 ("Kullanıcı adı", name, MP["ad"] or "yaz")],
-                "Herkes aynı Wi-Fi'da olmalı.\nBu cihazın IP'si: %s" % ag.my_ip()))
+    set_ui(Menu("Çok oyunculu", [("Bizim Oda'ya katıl", lambda: mp_need_name(mp_ours), "herkese açık"), ("Oda oluştur", lambda: mp_need_name(mp_create), "şifreli"),
+                                 ("Odaya katıl", lambda: mp_need_name(mp_other), "adını yaz"), ("Kullanıcı adı", name, MP["ad"] or "yaz")],
+                "İnternetten oynanır, aynı Wi-Fi gerekmez.\nAynı oda adını yazan herkes buluşur."))
 
 
 def mp_goto(i):
@@ -6133,13 +6103,11 @@ def mp_tick(dt):
     """Her karede: olaylar, yer gönderme, arkadaşların hareketini yumuşatma."""
     for e in NET.poll():
         if e[0] == "ok":
-            _auto[0] = False
-            ip = "benim" if NET.host else e[2]
-            MP["sifre"][ip] = e[3]
+            MP["sifre"][ag.duz(e[2])] = e[3]
             mp_save()
             play("bilet")
-            toast("%s: bağlandın!" % e[1], GREEN)
-            if NET.host:
+            toast("%s: bağlandın! %s" % (e[1], "Odada %d kişi daha var." % e[4] if e[4] else "Şu an tek sensin."), GREEN)
+            if not e[4]:
                 toast("Arkadaşların katılırken yazsın: %s" % NET.room, GOLD)
             if isinstance(scene, Title):                     # başlıktaysa oyuna gir
                 scene.cont() if os.path.exists(SAVE) else scene.new()
@@ -6147,31 +6115,15 @@ def mp_tick(dt):
             if len(e) > 2:
                 toast(e[2], RED)
             mp_ask_pw(e[1], e[2] if len(e) > 2 else "")
-        elif e[0] == "hata" and _auto[0] and not NET.on:
-            toast("Bizim oda %s adresinde değil, Wi-Fi'da arıyorum..." % ag.BIZIM, GOLD)
-            mp_search()
         elif e[0] == "hata":
             _ghost.clear()
             play("hata")
             toast(e[1], RED)
+        elif e[0] == "uyari":
+            toast(e[1], GOLD)
         else:
             play("ok")
             toast(e[1] + (" odaya girdi." if e[0] == "gir" else " odadan çıktı."), GREEN if e[0] == "gir" else GREY)
-    if _found[0] is not None:
-        l, _found[0] = _found[0], None
-        auto, _auto[0] = _auto[0], False
-        want, _want[0] = _want[0], ""
-        hit = [q for q in l if want and ag.same(want, q[1]["oda"])]
-        if hit:
-            mp_join(hit[0][0])
-        elif not l:
-            set_ui(Menu("Açık oda bulunamadı", [("Tekrar ara", mp_search), ("Adını yazarak katıl", mp_other), ("Odayı ben kurayım", mp_create), ("Geri", mp_menu)],
-                        "1. Oda kurulu ve oyun ekranda açık mı?\n2. İki cihaz da aynı Wi-Fi'da mı? Bu cihaz: %s\n3. Oda bilgisayardaysa Windows'un güvenlik duvarında Python'a izin ver.\n4. İki cihazda da son sürüm olmalı." % ag.my_ip()))
-        elif auto and len(l) == 1:
-            mp_join(l[0][0])
-        else:
-            set_ui(Menu("\"%s\" adlı oda yok" % want if want else "Bulunan odalar", [("%s (%d kişi)" % (q["oda"], q["n"]), (lambda ip=ip: mp_join(ip)), ("şifreli " if q["sifre"] else "") + ip) for ip, q in l],
-                        "Şu odalar açık, girmek için bas." if want else "Girmek için odaya bas.", back=lambda: (mp_menu(), ui)[1]))
     if not NET.on:
         return
     NET.send(mp_mine())

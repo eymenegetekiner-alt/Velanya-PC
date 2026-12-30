@@ -1,0 +1,12 @@
+name: Ag denemesi
+on: {push: {branches: [ag-deneme]}}
+jobs:
+  ag:
+    strategy: {fail-fast: false, matrix: {os: [ubuntu-latest, windows-latest]}}
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - run: python paket/dene_ag.py
+        env: {PYTHONIOENCODING: utf-8, PYTHONUNBUFFERED: "1"}

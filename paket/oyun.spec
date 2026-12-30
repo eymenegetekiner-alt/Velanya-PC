@@ -21,7 +21,7 @@ if MAC:
     c = COLLECT(exe, a.binaries, a.datas, name="VelanyaCraft")
     s = open(os.path.join(KOK, "surum.py"), encoding="utf-8").read().split("SURUM = ")[1].split()[0]
     app = BUNDLE(c, name="VelanyaCraft.app", icon=simge, bundle_identifier="org.velanya.velanyacraft", version="1.0." + s,
-                 info_plist={"NSHighResolutionCapable": False, "CFBundleShortVersionString": "1.0." + s, "LSMinimumSystemVersion": "10.13", "NSLocalNetworkUsageDescription": "Çok oyunculu odalar için."})
+                 info_plist={"NSHighResolutionCapable": False, "CFBundleShortVersionString": "1.0." + s, "LSMinimumSystemVersion": "10.13"})
 else:
     vi = None
     if sys.platform == "win32":                              # kurulum sihirbazı yüklü sürümü buradan okur

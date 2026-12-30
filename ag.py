@@ -1,34 +1,25 @@
 # -*- coding: utf-8 -*-
-"""VelanyaCraft çok oyunculu: aynı Wi-Fi'daki bilgisayar, tablet ve telefonlar. Bir cihaz odayı kurar, diğerleri IP ile girer."""
-import hashlib, hmac, json, math, os, select, socket, threading, time
+"""VelanyaCraft çok oyunculu: internet üzerinden, WebSocket ile. Aynı oda adını yazan herkes, nerede olursa olsun buluşur.
 
-PORT = 50513
-BIZIM = "192.168.1.13"
-MAXP = 8
-ALAN = ("yer", "x", "y", "a", "h", "car", "col", "k", "sit")
+Oda kimsenin cihazında durmaz. Herkes yerini, herkese açık ücretsiz MQTT sunucularına şifreli yollar, ötekiler oradan alır.
+Aynı anda hepsine bağlanılır: biri kapalıysa öbürleri yeter. Sunucu sadece karışık veri görür, ad ve yer göremez."""
+import base64, hashlib, hmac, json, math, os, select, socket, ssl, struct, threading, time
+from collections import deque
+from urllib.parse import urlsplit
 
-
-def my_ip():
-    """Bu cihazın ev ağındaki adresi."""
-    s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-    try:
-        s.connect(("192.168.1.1", 9))                        # veri göndermez, sadece adresi öğrenir
-        return s.getsockname()[0]
-    except OSError:
-        return "127.0.0.1"
-    finally:
-        s.close()
-
-
-def proof(nonce, pw):
-    """Şifre ağda açık gitmez: sadece bu kanıt gider."""
-    return hmac.new(pw.encode("utf-8"), nonce.encode("ascii"), hashlib.sha256).hexdigest()
+SUNUCU = ["wss://broker.hivemq.com:8884/mqtt", "wss://broker.emqx.io:8084/mqtt", "wss://mqtt.eclipseprojects.io:443/mqtt"]
+BIZIM = "Bizim Oda"
+MAXP = 12
+HIZ = 1 / 7                                                  # yer en sık bu arayla gider
+KALP = 1.2                                                   # hiç kıpırdamasa da bu arayla "buradayım" der
+SUS = 9                                                      # bu kadar saniye ses gelmeyen çıkmış sayılır
+DINLE = 3.2                                                  # girerken odada kim var diye dinleme süresi
 
 
 def num(v, lim=1e7):
     try:
         v = float(v)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         return 0.
     return max(-lim, min(lim, v)) if math.isfinite(v) else 0.
 
@@ -43,15 +34,9 @@ def clean_room(v):
     return " ".join("".join(c for c in str(v) if c.isprintable()).split())[:20]
 
 
-def same(a, b):
+def duz(v):
     """Büyük küçük harf ve boşluk farkı önemli değil."""
-    f = lambda t: "".join(clean_room(t).replace("İ", "i").replace("I", "i").replace("ı", "i").lower().split())
-    return f(a) == f(b)
-
-
-def is_ip(v):
-    p = v.strip().split(".")
-    return len(p) == 4 and all(q.isascii() and q.isdigit() and int(q) < 256 for q in p)
+    return "".join(clean_room(v).replace("İ", "i").replace("I", "i").replace("ı", "i").lower().split())
 
 
 def clean(d):
@@ -67,338 +52,388 @@ def clean(d):
     return out
 
 
-class Lines:
-    """Satır satır JSON okuyan bağlantı."""
-
-    def __init__(self, sock):
-        self.s, self.buf, self.lock = sock, b"", threading.Lock()
-        sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
-
-    def read(self):
-        while b"\n" not in self.buf:
-            d = self.s.recv(4096)
-            if not d:
-                raise OSError("kapandı")
-            self.buf += d
-            if len(self.buf) > 65536:
-                raise OSError("çok uzun")
-        l, self.buf = self.buf.split(b"\n", 1)
-        return json.loads(l.decode("utf-8"))
-
-    def send(self, d):
-        with self.lock:
-            self.s.sendall(json.dumps(d, separators=(",", ":"), ensure_ascii=False).encode("utf-8") + b"\n")
-
-    def close(self):
-        try:
-            self.s.shutdown(socket.SHUT_RDWR)
-        except OSError:
-            pass
-        self.s.close()
-
-
-class Server:
-    """Odayı kuran cihazda çalışır."""
+class Kasa:
+    """Oda adı ve şifreden çıkan anahtarla mesajları kilitler, açar. Şifre hiçbir yere gitmez."""
 
     def __init__(self, room, pw):
-        self.room, self.pw = room, pw
-        self.cl, self.next, self.on, self.time = {}, 1, True, None
-        self.lock = threading.Lock()
-        self.bad = {}
-        self.sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-        if os.name != "nt":
-            self.sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-        for k in range(12):                                  # az önce kapanan oda yeri bırakana kadar bekle
-            try:
-                self.sock.bind(("0.0.0.0", PORT))
-                break
-            except OSError:
-                if k == 11:
-                    self.sock.close()
-                    raise
-                time.sleep(.15)
-        self.sock.settimeout(.5)
-        self.sock.listen(8)
-        for f in (self.accept, self.share, self.answer):
-            threading.Thread(target=f, daemon=True).start()
+        k = hashlib.pbkdf2_hmac("sha256", pw.encode("utf-8"), b"VelanyaCraft2:" + duz(room).encode("utf-8"), 60000, 64)
+        self.k, self.m = k[:32], k[32:]
 
-    def accept(self):
-        while self.on:
+    def _akis(self, n, boy):
+        return b"".join(hmac.new(self.k, n + struct.pack(">I", i), hashlib.sha256).digest() for i in range((boy + 31) // 32))[:boy]
+
+    def _xor(self, n, b):
+        return (int.from_bytes(b, "big") ^ int.from_bytes(self._akis(n, len(b)), "big")).to_bytes(len(b), "big")
+
+    def kilitle(self, d):
+        n = os.urandom(12)
+        g = n + self._xor(n, json.dumps(d, separators=(",", ":"), ensure_ascii=False).encode("utf-8"))
+        return hmac.new(self.m, g, hashlib.sha256).digest()[:16] + g
+
+    def ac(self, b):
+        """Açılamazsa (şifre başka) None."""
+        if len(b) < 30 or not hmac.compare_digest(b[:16], hmac.new(self.m, b[16:], hashlib.sha256).digest()[:16]):
+            return None
+        try:
+            d = json.loads(self._xor(b[16:28], b[28:]).decode("utf-8"))
+        except ValueError:
+            return None
+        return d if isinstance(d, dict) else None
+
+
+def konu(room):
+    return "velanyacraft/2/" + hashlib.sha256(b"oda:" + duz(room).encode("utf-8")).hexdigest()[:32]
+
+
+def _boy(n):
+    out = b""
+    while True:
+        n, b = n >> 7, n & 127
+        out += bytes([b | (128 if n else 0)])
+        if not n:
+            return out
+
+
+def _yazi(s):
+    s = s.encode("utf-8")
+    return struct.pack(">H", len(s)) + s
+
+
+class Hat:
+    """Bir sunucuya WebSocket bağlantısı. Kendi iş parçacığında çalışır, koparsa yeniden bağlanır."""
+
+    def __init__(self, url, konu, gelen):
+        self.url, self.konu, self.gelen = url, konu, gelen
+        self.hazir, self.dur, self.hata = False, False, ""
+        self.kuyruk = deque(maxlen=40)
+        self.t = threading.Thread(target=self._run, daemon=True)
+        self.t.start()
+
+    def yolla(self, b):
+        if self.hazir:
+            self.kuyruk.append(b)
+
+    def kapat(self):
+        self.dur = True
+
+    def _run(self):
+        bekle = 1.
+        while not self.dur:
+            s = None
             try:
-                s, a = self.sock.accept()
-            except socket.timeout:
-                continue
-            except OSError:
-                return
+                s = self._baglan()
+                self._konus(s)
+            except (OSError, ValueError, IndexError, struct.error) as e:
+                self.hata = "%s: %s" % (type(e).__name__, e)
+            finally:
+                if self.hazir:
+                    bekle = 1.
+                self.hazir = False
+                if s:
+                    try:
+                        s.close()
+                    except OSError:
+                        pass
+            t = time.monotonic() + bekle
+            while not self.dur and time.monotonic() < t:
+                time.sleep(.1)
+            bekle = min(bekle * 2, 15)
+
+    def _baglan(self):
+        u = urlsplit(self.url)
+        port = u.port or (443 if u.scheme == "wss" else 80)
+        s = socket.create_connection((u.hostname, port), 8)
+        try:
             s.settimeout(8)
-            threading.Thread(target=self.client, args=(s, a[0]), daemon=True).start()
-
-    def client(self, s, ip):
-        c, me = Lines(s), None
-        try:
-            nonce = os.urandom(16).hex()
-            c.send(dict(oda=self.room, sifre=bool(self.pw), n=nonce, kisi=len(self.cl)))
-            d = c.read()
-            n, t = self.bad.get(ip, (0, 0))
-            if n >= 5 and time.time() - t < 30:              # şifre denemesini yavaşlat
-                return c.send(dict(hata="Çok yanlış denedin, 30 saniye bekle."))
-            if self.pw and not hmac.compare_digest(str(d.get("p", "")).encode("utf-8"), proof(nonce, self.pw).encode()):
-                self.bad[ip] = (n + 1 if n < 5 else 1, time.time())
-                return c.send(dict(hata="Şifre yanlış!"))
-            self.bad.pop(ip, None)
-            with self.lock:
-                if len(self.cl) >= MAXP:
-                    return c.send(dict(hata="Oda dolu (en çok %d kişi)." % MAXP))
-                me, self.next = self.next, self.next + 1
-                ad = clean_name(d.get("ad"))
-                names = {q["ad"] for q in self.cl.values()}
-                base, i = ad, 2
-                while ad in names:
-                    ad, i = "%s %d" % (base, i), i + 1
-            c.send(dict(id=me, ad=ad))
-            with self.lock:
-                self.cl[me] = dict(c=c, ad=ad, st=None)
-            s.settimeout(20)
-            while self.on:
-                d = c.read()
-                st = clean(d)
-                if st:
-                    self.cl[me]["st"] = st
-                    if me == 1 and "t" in d:
-                        self.time = num(d["t"], 1440)
-        except (OSError, ValueError, AttributeError, KeyError):
-            pass
-        finally:
-            self.cl.pop(me, None)
-            c.close()
-
-    def share(self):
-        """Herkesin yerini herkese saniyede 15 kez yollar."""
-        while self.on:
-            time.sleep(1 / 15)
-            with self.lock:
-                l = list(self.cl.items())
-            msg = dict(o={str(i): dict(q["st"], ad=q["ad"]) if q["st"] else dict(ad=q["ad"], yer="") for i, q in l}, t=self.time)
-            for i, q in l:
-                try:
-                    q["c"].send(msg)
-                except OSError:
-                    q["c"].close()
-
-    def answer(self):
-        """'Odaları ara' diyenlere cevap verir."""
-        u = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-        try:
-            u.bind(("0.0.0.0", PORT))
-            u.settimeout(1)
-            while self.on:
-                try:
-                    d, a = u.recvfrom(64)
-                    if d == b"VELANYACRAFT?":
-                        u.sendto(json.dumps(dict(oda=self.room, sifre=bool(self.pw), n=len(self.cl))).encode("utf-8"), a)
-                except socket.timeout:
-                    pass
-                except OSError:
-                    time.sleep(.2)
-        except OSError:
-            pass
-        finally:
-            u.close()
-
-    def stop(self):
-        self.on = False
-        try:
-            self.sock.shutdown(socket.SHUT_RDWR)
-        except OSError:
-            pass
-        self.sock.close()
-        for q in list(self.cl.values()):
-            q["c"].close()
-
-
-def knock(ips, wait=1.6):
-    """Ev ağındaki cihazların oyun kapısını (sadece PORT) aynı anda çalar; oda varsa kendini tanıtır."""
-    out, wait_c, wait_r = {}, {}, {}
-    for ip in ips:
-        s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-        s.setblocking(False)
-        try:
-            s.connect_ex((ip, PORT))
-            wait_c[s] = ip
-        except OSError:
+            s.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+            if u.scheme == "wss":
+                import guncel
+                s = guncel.baglam().wrap_socket(s, server_hostname=u.hostname)
+            k = base64.b64encode(os.urandom(16)).decode()
+            s.sendall(("GET %s HTTP/1.1\r\nHost: %s:%d\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: %s\r\n"
+                       "Sec-WebSocket-Version: 13\r\nSec-WebSocket-Protocol: mqtt\r\n\r\n" % (u.path or "/", u.hostname, port, k)).encode())
+            b = b""
+            while b"\r\n\r\n" not in b:
+                d = s.recv(1)                                # başlıktan fazlasını okuma
+                if not d or len(b) > 8192:
+                    raise OSError("WebSocket açılmadı")
+                b += d
+            l = b.decode("latin-1").split("\r\n")
+            ok = base64.b64encode(hashlib.sha1((k + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11").encode()).digest()).decode()
+            h = {q.split(":", 1)[0].strip().lower(): q.split(":", 1)[1].strip() for q in l[1:] if ":" in q}
+            if l[0].split(" ")[1:2] != ["101"] or h.get("sec-websocket-accept") != ok:
+                raise OSError("WebSocket reddedildi: " + l[0][:60])
+            return s
+        except BaseException:
             s.close()
-    end = time.time() + wait
-    while (wait_c or wait_r) and time.time() < end:
-        try:
-            r, w, x = select.select(list(wait_r), list(wait_c), list(wait_c), .1)
-        except (OSError, ValueError):
-            break
-        for s in set(w) | set(x):
-            ip = wait_c.pop(s, None)
-            if ip and s.getsockopt(socket.SOL_SOCKET, socket.SO_ERROR) == 0 and s not in x:
-                wait_r[s] = [ip, b""]
-            else:
-                s.close()
-        for s in r:
-            q = wait_r[s]
+            raise
+
+    @staticmethod
+    def _cerceve(b, tur=2):
+        m = os.urandom(4)
+        n = len(b)
+        bas = bytes([128 | tur]) + (bytes([128 | n]) if n < 126 else bytes([254]) + struct.pack(">H", n) if n < 65536 else bytes([255]) + struct.pack(">Q", n))
+        return bas + m + bytes(c ^ m[i & 3] for i, c in enumerate(b))
+
+    def _konus(self, s):
+        govde = _yazi("MQTT") + bytes([4, 2]) + struct.pack(">H", 40) + _yazi("vc" + os.urandom(8).hex())
+        cikan = bytearray(self._cerceve(b"\x10" + _boy(len(govde)) + govde))
+        ws, mq = b"", b""
+        s.setblocking(False)
+        son = ping = time.monotonic()
+        veda = 0.
+        while True:
+            now = time.monotonic()
+            while self.kuyruk:
+                b = self.kuyruk.popleft()
+                p = _yazi(self.konu) + b
+                cikan += self._cerceve(b"\x30" + _boy(len(p)) + p)
+            if self.dur and not veda:
+                cikan += self._cerceve(b"\xe0\x00")
+                veda = now + 1
+            if veda and (not cikan or now > veda):
+                return
+            if now - ping > 18:
+                ping = now
+                cikan += self._cerceve(b"\xc0\x00")
+            if now - son > 45 or len(cikan) > 200000 or (not self.hazir and now - ping > 10 and son == ping):
+                raise OSError("cevap gelmiyor")
+            if not (isinstance(s, ssl.SSLSocket) and s.pending()):
+                select.select([s], [s] if cikan else [], [], .03)
+            if cikan:
+                try:
+                    del cikan[:s.send(cikan)]
+                except (ssl.SSLWantReadError, ssl.SSLWantWriteError, BlockingIOError):
+                    pass
             try:
-                d = s.recv(1024)
-            except OSError:
-                d = b""
-            q[1] += d
-            if not d or b"\n" in q[1] or len(q[1]) > 4000:
-                try:
-                    h = json.loads(q[1].split(b"\n")[0].decode("utf-8"))
-                    if "oda" in h:
-                        out[q[0]] = dict(oda=str(h["oda"])[:30], sifre=bool(h.get("sifre")), n=int(num(h.get("kisi"), 99)))
-                except (ValueError, TypeError):
-                    pass
-                del wait_r[s]
-                s.close()
-    for s in list(wait_c) + list(wait_r):
-        s.close()
-    return out
-
-
-def search():
-    """Ağdaki açık odalar: [(ip, bilgi)]. Önce duyuru, sonra tek tek kapı çalma."""
-    out = {}
-    ip = my_ip()
-    if ip != "127.0.0.1":
-        net = ip.rsplit(".", 1)[0]
-        for k in range(1, 255, 64):
-            out.update(knock(["%s.%d" % (net, q) for q in range(k, min(255, k + 64))], 1.))
-    out.update({k: v for k, v in announce().items() if k not in out})
-    return sorted(out.items())
-
-
-def announce():
-    """Yayınla sorar: 'oda var mı?'"""
-    out = {}
-    u = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-    try:
-        u.setsockopt(socket.SOL_SOCKET, socket.SO_BROADCAST, 1)
-        u.settimeout(.25)
-        ip = my_ip()
-        for k in range(3):
-            for a in ("255.255.255.255", ip.rsplit(".", 1)[0] + ".255", BIZIM, "127.0.0.1"):
-                try:
-                    u.sendto(b"VELANYACRAFT?", (a, PORT))
-                except OSError:
-                    pass
-            t = time.time() + .3
-            while time.time() < t:
-                try:
-                    d, a = u.recvfrom(512)
-                    q = json.loads(d.decode("utf-8"))
-                    out[ip if a[0] == "127.0.0.1" else a[0]] = dict(oda=str(q.get("oda"))[:30], sifre=bool(q.get("sifre")), n=int(num(q.get("n"), 99)))
-                except (socket.timeout, OSError, ValueError, AttributeError):
-                    pass
-    finally:
-        u.close()
-    return out
+                d = s.recv(65536)
+                if not d:
+                    raise OSError("kapandı")
+                ws += d
+                son = now
+            except (ssl.SSLWantReadError, ssl.SSLWantWriteError, BlockingIOError):
+                continue
+            while len(ws) >= 2:                              # WebSocket çerçeveleri
+                n, i = ws[1] & 127, 2
+                if n > 125:
+                    i = 4 if n == 126 else 10
+                    if len(ws) < i:
+                        break
+                    n = int.from_bytes(ws[2:i], "big")
+                if n > 1 << 20:
+                    raise OSError("çok uzun")
+                if len(ws) < i + n:
+                    break
+                tur, b, ws = ws[0] & 15, ws[i:i + n], ws[i + n:]
+                if tur == 8:
+                    raise OSError("sunucu kapattı")
+                if tur == 9:
+                    cikan += self._cerceve(b, 10)
+                elif tur < 3:
+                    mq += b
+            while len(mq) >= 2:                              # içindeki MQTT paketleri
+                n, i, k = 0, 1, 0
+                while i < len(mq) and i < 5:
+                    n |= (mq[i] & 127) << k
+                    k, i = k + 7, i + 1
+                    if not mq[i - 1] & 128:
+                        break
+                else:
+                    if i > 4:
+                        raise OSError("bozuk paket")
+                    break
+                if n > 1 << 20:
+                    raise OSError("çok uzun")
+                if len(mq) < i + n:
+                    break
+                tur, b, mq = mq[0], mq[i:i + n], mq[i + n:]
+                if tur >> 4 == 2:
+                    if b[1]:
+                        raise OSError("sunucu almadı (%d)" % b[1])
+                    p = b"\x00\x01" + _yazi(self.konu) + b"\x00"
+                    cikan += self._cerceve(b"\x82" + _boy(len(p)) + p)
+                elif tur >> 4 == 9:
+                    if b[2] & 128:
+                        raise OSError("sunucu odayı açmadı")
+                    self.hazir, self.hata = True, ""
+                elif tur >> 4 == 3 and not tur & 1:          # &1: eskiden saklanmış mesaj
+                    j = 2 + int.from_bytes(b[:2], "big") + (2 if tur & 6 else 0)
+                    if len(b) - j < 2000:
+                        self.gelen(b[j:])
 
 
 class Net:
-    """Oyunun ağ tarafı. Bağlantı ayrı iş parçacığında; olaylar poll() ile alınır."""
+    """Oyunun ağ tarafı. Bağlantı ayrı iş parçacıklarında; olaylar poll() ile alınır."""
 
     def __init__(self):
-        self.server = self.c = None
         self.id = None
         self.ad = self.room = ""
         self.players, self.time = {}, None
         self.ev, self.busy = [], False
-        self.last, self.gen = 0., 0
+        self.gen, self.host = 0, False                       # host: odada en eski olan, saati o belirler
+        self.oturum = None
 
     on = property(lambda s: s.id is not None)
-    host = property(lambda s: s.server is not None)
 
     def poll(self):
         e, self.ev = self.ev, []
         return e
 
     def create(self, name, pw, room=""):
+        self.join(clean_room(room) or clean_name(name) + " odası", name, pw, True)
+
+    def join(self, room, name, pw, yeni=False):
         self.leave()
-        try:
-            self.server = Server(clean_room(room) or clean_name(name) + " odası", pw)
-        except OSError:
-            self.ev.append(("hata", "Oda kurulamadı. Bu cihazda zaten açık bir oda olabilir."))
-            return
-        self.join("127.0.0.1", name, pw)
-
-    def join(self, ip, name, pw):
-        if self.c:
-            self.leave()
-        self.busy, self.gen = True, self.gen + 1
-        threading.Thread(target=self._run, args=(ip, name, pw, self.gen), daemon=True).start()
-
-    def _run(self, ip, name, pw, gen):
-        c, was = None, False
-        try:
-            s = socket.create_connection((ip, PORT), 4)
-            s.settimeout(8)
-            c = Lines(s)
-            h = c.read()
-            if h.get("sifre") and not pw:
-                self.ev.append(("sifre", ip))
-                return
-            c.send(dict(ad=clean_name(name), p=proof(str(h["n"]), pw)))
-            r = c.read()
-            if "hata" in r:
-                self.ev.append(("sifre" if "Şifre" in r["hata"] else "hata", ip if "Şifre" in r["hata"] else str(r["hata"])[:80], str(r["hata"])[:80]))
-                return
-            if gen != self.gen:
-                return
-            self.c, self.room, self.ad, self.players = c, str(h.get("oda"))[:30], str(r["ad"])[:20], {}
-            self.id, was = int(r["id"]), True
-            self.ev.append(("ok", self.room, ip, pw))
-            while gen == self.gen:
-                d = c.read()
-                new = {}
-                for k, v in list(d.get("o", {}).items())[:MAXP]:
-                    if int(k) != self.id and isinstance(v, dict):
-                        new[int(k)] = dict(clean(v), ad=clean_name(v.get("ad")))
-                for k in new:
-                    if k not in self.players:
-                        self.ev.append(("gir", new[k]["ad"]))
-                for k in self.players:
-                    if k not in new:
-                        self.ev.append(("cik", self.players[k]["ad"]))
-                self.players = new
-                self.time = num(d["t"], 1440) if d.get("t") is not None else None
-        except socket.timeout:
-            if gen == self.gen:
-                self.ev.append(("hata", "Oda bağlantısı koptu." if was else "%s cevap vermiyor. Oda açık mı, aynı Wi-Fi'da mısınız?" % ip))
-        except (OSError, ValueError, KeyError, TypeError, AttributeError):
-            if gen == self.gen:
-                self.ev.append(("hata", "Oda kapandı." if was else "%s adresinde açık oda yok." % ip))
-        finally:
-            if c:
-                c.close()
-            if gen == self.gen:
-                self.busy = False
-                if was or not self.on:
-                    self.c, self.id, self.players, self.time = None, None, {}, None
-                if self.server:
-                    self.server.stop()
-                    self.server = None
+        self.busy = True
+        o = self.oturum = Oturum(self, self.gen, clean_room(room), clean_name(name), pw, yeni)
+        threading.Thread(target=o.run, daemon=True).start()
 
     def send(self, st):
-        """Kendi yerini saniyede en çok 15 kez yollar."""
-        now = time.time()
-        if not self.c or now - self.last < 1 / 15:
-            return
-        self.last = now
-        try:
-            self.c.send(st)
-        except OSError:
-            pass
+        """Kendi yerini yollar: kıpırdıyorsa saniyede en çok 7 kez."""
+        if self.on and self.oturum:
+            self.oturum.send(st)
 
     def leave(self):
         self.gen += 1
-        if self.c:
-            self.c.close()
-        if self.server:
-            self.server.stop()
-        self.server = self.c = self.id = self.time = None
-        self.players, self.busy = {}, False
+        if self.oturum:
+            self.oturum.kapat()
+        self.oturum = self.id = self.time = None
+        self.players, self.busy, self.host = {}, False, False
+
+
+class Oturum:
+    """Bir odada geçen süre."""
+
+    def __init__(self, net, gen, room, name, pw, yeni):
+        self.net, self.gen, self.room, self.ad, self.pw, self.yeni = net, gen, room, name, pw, yeni
+        self.id = int.from_bytes(os.urandom(6), "big") + 1
+        self.bas = time.monotonic()
+        self.kilit = threading.Lock()
+        self.gorulen, self.sira = deque(maxlen=600), 0
+        self.kisi, self.eski = {}, {}                        # id -> bilgi, id -> son sıra numarası
+        self.yabanci = 0.                                    # bizim şifreyle açılmayan son mesaj
+        self.st, self.son, self.son_st = dict(yer=""), 0., None
+        self.bitti, self.hat, self.kasa = False, [], None
+
+    gecerli = property(lambda s: s.gen == s.net.gen and not s.bitti)
+
+    def olay(self, *e):
+        if self.gecerli:
+            self.net.ev.append(e)
+
+    def gelen(self, b):
+        """Hatlardan gelir; aynı mesaj birkaç sunucudan gelebilir, biri sayılır."""
+        with self.kilit:
+            if b[:16] in self.gorulen:
+                return
+            self.gorulen.append(b[:16])
+            d = self.kasa.ac(b)
+            now = time.monotonic()
+            if d is None:
+                self.yabanci = now
+                return
+            i, q = d.get("i"), d.get("q")
+            if type(i) is not int or type(q) is not int or i == self.id or q <= self.eski.get(i, -1):
+                return
+            if len(self.eski) > 500:
+                self.eski = {k: v for k, v in self.eski.items() if k in self.kisi}
+            self.eski[i] = q
+            if d.get("b"):
+                self.kisi.pop(i, None)
+            elif i in self.kisi or len(self.kisi) < MAXP - 1 or not self.net.on:
+                self.kisi[i] = dict(clean(d), ad=clean_name(d.get("ad")), t=num(d["t"], 1440) if "t" in d else None, gor=now, bas=now - num(d.get("s")))
+
+    def yay(self, d):
+        self.sira += 1
+        b = self.kasa.kilitle(dict(d, i=self.id, q=self.sira))
+        with self.kilit:
+            self.gorulen.append(b[:16])
+        for h in self.hat:
+            h.yolla(b)
+
+    def yer(self, st):
+        self.son, self.son_st = time.monotonic(), st
+        self.yay(dict(st, ad=self.ad, s=round(time.monotonic() - self.bas, 1)))
+
+    def send(self, st):
+        self.st = st
+        f = {k: v for k, v in st.items() if k != "t"}
+        g = {k: v for k, v in (self.son_st or {}).items() if k != "t"}
+        if time.monotonic() - self.son >= (HIZ if f != g else KALP):
+            self.yer(st)
+
+    def kapat(self):
+        self.bitti = True
+        if self.net.on and self.hat:
+            self.yay(dict(b=1))
+        for h in self.hat:
+            h.kapat()
+
+    def uyu(self, sure, sart=lambda: False):
+        t = time.monotonic() + sure
+        while self.gecerli and time.monotonic() < t and not sart():
+            time.sleep(.05)
+        return self.gecerli
+
+    def bitir(self, *e):
+        """Olayı söyler, odadan çıkar."""
+        self.olay(*e)
+        if self.gecerli:
+            self.net.leave()
+
+    def run(self):
+        self.kasa = Kasa(self.room, self.pw)
+        self.hat = [Hat(u, konu(self.room), self.gelen) for u in SUNUCU]
+        acik = lambda: any(h.hazir for h in self.hat)
+        if not self.uyu(12, acik):
+            return self.kapat()
+        if not acik():
+            return self.bitir("hata", "Oda sunucusuna ulaşılamadı. İnternetin açık mı?")
+        if not self.uyu(DINLE):
+            return self.kapat()
+        with self.kilit:
+            kisi, yabanci = dict(self.kisi), self.yabanci
+        if self.yeni and (kisi or yabanci):
+            return self.bitir("hata", "\"%s\" adında açık bir oda var. Başka bir ad seç." % self.room)
+        if yabanci and not kisi:
+            return self.bitir("sifre", self.room, "Şifre yanlış!" if self.pw else "\"%s\" odası şifreli." % self.room)
+        if len(kisi) >= MAXP:
+            return self.bitir("hata", "Oda dolu (en çok %d kişi)." % MAXP)
+        ad, k, adlar = self.ad, 2, {q["ad"] for q in kisi.values()}
+        while self.ad in adlar:
+            self.ad, k = "%s %d" % (ad[:11], k), k + 1
+        n = self.net
+        if not self.gecerli:
+            return self.kapat()
+        self.bas = time.monotonic()
+        n.room, n.ad, n.players, n.time, n.host = self.room, self.ad, kisi, None, not kisi
+        n.id, n.busy = self.id, False
+        self.olay("ok", self.room, self.room, self.pw, len(kisi))
+        uyari, kopuk = False, 0.
+        while self.uyu(.1):
+            now = time.monotonic()
+            if now - self.son > KALP * 1.5:                  # pencere sürüklenirken oyun durur, oda durmasın
+                self.yer(self.st)
+            with self.kilit:
+                for i in [i for i, q in self.kisi.items() if now - q["gor"] > SUS]:
+                    del self.kisi[i]
+                yeni, yabanci = dict(self.kisi), self.yabanci
+            for i in yeni:
+                if i not in n.players:
+                    self.olay("gir", yeni[i]["ad"])
+            for i in n.players:
+                if i not in yeni:
+                    self.olay("cik", n.players[i]["ad"])
+            if not self.gecerli:
+                break
+            n.players = yeni
+            eski = min(yeni.items(), key=lambda q: (round(q[1]["bas"] / 2), q[0]), default=None)
+            n.host = not eski or (round(self.bas / 2), self.id) < (round(eski[1]["bas"] / 2), eski[0])
+            n.time = None if n.host else eski[1]["t"]
+            if yabanci and not uyari and now - yabanci < 5:
+                uyari = True
+                self.olay("uyari", "Bu odaya başka şifre yazan biri var. Birbirinizi göremezsiniz.")
+            kopuk = 0. if acik() else kopuk or now
+            if kopuk and now - kopuk > 25:
+                return self.bitir("hata", "İnternet koptu, odadan çıkıldı.")
+        self.kapat()
